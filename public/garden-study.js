@@ -18,6 +18,7 @@
     'materiais-naturais': ['stone', 1.22], orquidea: ['woodland', 1.30], cosmos: ['meadow', 1.44],
     'flor-rosa': ['water', 1.32], 'folha-contraluz': ['canopy', 1.38], 'folha-atlas': ['canopy', 1.4],
     cogumelo: ['woodland', 1.25], orvalho: ['meadow', 1.27],
+    'casa-arvore': ['woodland', 1.32],
   };
   const [setting, preferredDpr] = groups[id] || ['bed', 1.3];
   const surfaces = {

@@ -5,18 +5,18 @@
   "preloadNavigation": {
     "id": "suculenta",
     "warm": true,
-    "readyMs": 3292,
-    "openMs": 2556
+    "readyMs": 5243,
+    "openMs": 4971
   },
   "mobile": {
     "viewport": "390x844",
     "touchJoystick": true
   },
   "stationaryGarden": {
-    "durationMs": 5606,
-    "fps": 7.8,
-    "medianMs": 83.3,
-    "p95Ms": 466.4,
+    "durationMs": 5264,
+    "fps": 8.7,
+    "medianMs": 50,
+    "p95Ms": 416.4,
     "viewport": "1366x768"
   }
 }

@@ -764,5 +764,73 @@ export function createAllLODModules(): LODModuleInstance[] {
         return { object: comp.group, update: (dt, el, w) => comp.update(dt, el, w) };
       }),
     },
+
+    // 21. Casa da Árvore (territorio-dos-vinculos)
+    {
+      id: 'casa-arvore',
+      position: new THREE.Vector3(-11.4, h(-11.4, 1.8), 1.8),
+      loadRadius: 17.0,
+      unloadRadius: 21.0,
+      buildLowRes: () => {
+        const g = new THREE.Group();
+        g.rotation.y = 1.15;
+        const S = 0.52;
+        const deckY = 4.8 * S;
+        const barkMat = getAgedWoodMaterial(0x5b4634, 211);
+        const deckMat = lowMat(0x8b6746);
+        const cabinMat = lowMat(0xa47449);
+        const roofMat = lowMat(0x453b32);
+        const winMat = new THREE.MeshBasicMaterial({ color: 0xffc074 });
+
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.78, 5.0, 8), barkMat);
+        trunk.position.y = 2.45;
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(7.2 * S, 0.16 * S, 8.0 * S), deckMat);
+        deck.position.set(0, deckY, 1.45 * S);
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.8 * S, 2.3 * S, 2.8 * S), cabinMat);
+        cabin.position.set(0, deckY + 1.18 * S, 2.9 * S);
+
+        const roofL = new THREE.Mesh(new THREE.BoxGeometry(2.45 * S, 0.08, 3.6 * S), roofMat);
+        roofL.position.set(-1.02 * S, deckY + 2.9 * S, 2.9 * S);
+        roofL.rotation.z = 0.57;
+        const roofR = new THREE.Mesh(new THREE.BoxGeometry(2.45 * S, 0.08, 3.6 * S), roofMat);
+        roofR.position.set(1.02 * S, deckY + 2.9 * S, 2.9 * S);
+        roofR.rotation.z = -0.57;
+        const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.65, 6), lowMat(0x2b2a28));
+        chimney.position.set(1.1 * S, deckY + 2.9 * S, 2.2 * S);
+
+        for (const wx of [-1.15 * S, 1.15 * S]) {
+          const w = new THREE.Mesh(new THREE.PlaneGeometry(0.65 * S, 0.72 * S), winMat);
+          w.position.set(wx, deckY + 1.38 * S, 4.31 * S);
+          g.add(w);
+        }
+
+        // Oak leaf canopy cards (airy silhouette matching LOD 2)
+        const oakTex = createBlossomCardTexture(['#4f7a2e', '#5f8c36', '#3e6526']);
+        const leafMat = new THREE.MeshLambertMaterial({ map: oakTex, alphaTest: 0.35, side: THREE.DoubleSide });
+        const leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.72, 0.72), leafMat, 56);
+        const dummy = new THREE.Object3D();
+        const rng = mulberry32(2201);
+        const centers: [number, number, number, number][] = [
+          [0, 5.4, 0, 1.35], [-1.15, 4.9, 0.75, 1.05], [1.15, 4.9, -0.65, 1.05], [0.4, 5.0, 1.1, 0.95],
+        ];
+        for (let i = 0; i < 56; i++) {
+          const [cx, cy, cz, cr] = centers[i % centers.length];
+          const a = rng() * Math.PI * 2;
+          const r = rng() * cr;
+          dummy.position.set(cx + Math.cos(a) * r, cy + (rng() - 0.5) * cr * 0.7, cz + Math.sin(a) * r);
+          dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
+          dummy.scale.setScalar(0.8 + rng() * 0.5);
+          dummy.updateMatrix();
+          leaves.setMatrixAt(i, dummy.matrix);
+        }
+        g.add(trunk, deck, cabin, roofL, roofR, chimney, leaves);
+        return g;
+      },
+      loadHighRes: () => import('../components/TreehouseCabin').then(({ TreehouseCabin }) => () => {
+        const comp = new TreehouseCabin();
+        comp.group.position.set(0, 0, 0);
+        return { object: comp.group, update: (dt, el, w) => comp.update(dt, el, w) };
+      }),
+    },
   ];
 }

@@ -355,11 +355,11 @@ export class GardenHUD {
     const tourBtn = document.createElement('button');
     tourBtn.type = 'button';
     tourBtn.className = 'hud-btn';
-    tourBtn.textContent = 'Iniciar Passeio Guiado (21 pontos)';
+    tourBtn.textContent = `Iniciar Passeio Guiado (${this.components.length} pontos)`;
     tourBtn.onclick = () => {
       const active = this.callbacks.onToggleGuidedTour();
       tourBtn.classList.toggle('active', active);
-      tourBtn.textContent = active ? 'Pausar Passeio Guiado' : 'Iniciar Passeio Guiado (21 pontos)';
+      tourBtn.textContent = active ? 'Pausar Passeio Guiado' : `Iniciar Passeio Guiado (${this.components.length} pontos)`;
     };
     this.tourBtn = tourBtn;
     tourRow.appendChild(tourBtn);
@@ -369,7 +369,7 @@ export class GardenHUD {
 
   public syncGuidedTour(active: boolean): void {
     this.tourBtn.classList.toggle('active', active);
-    this.tourBtn.textContent = active ? 'Pausar Passeio Guiado' : 'Iniciar Passeio Guiado (21 pontos)';
+    this.tourBtn.textContent = active ? 'Pausar Passeio Guiado' : `Iniciar Passeio Guiado (${this.components.length} pontos)`;
   }
 
   public toggleMap(force?: boolean): void {
@@ -441,7 +441,7 @@ export class GardenHUD {
       <h3>Jardim Botânico Realista</h3>
       <div class="hud-detail-species">Escala 1:1 (1 unidade = 1 metro)</div>
       <p class="hud-detail-desc">Caminhe com WASD, setas, roda do mouse (scroll) ou clique duplo no chão. Arraste (botão esquerdo para olhar, direito para mover) ou pressione F. E abre um estudo próximo.</p>
-      <div class="hud-detail-tech">21 estudos interativos, das carpas do lago aos detalhes de uma folha.</div>
+      <div class="hud-detail-tech">${this.components.length} estudos interativos, das carpas do lago à casa na árvore.</div>
     `;
   }
 

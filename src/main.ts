@@ -92,7 +92,7 @@ scene.add(ambientLife.group);
 const gardenAudio = new GardenAudio();
 
 // 4. Distance-Based LOD & Lazy GPU Streaming Manager
-setLoader(true, 'Jardim Botânico 3D', 'Registrando 20 módulos botânicos LOD…', 70, false);
+setLoader(true, 'Jardim Botânico 3D', 'Registrando 21 módulos botânicos LOD…', 70, false);
 const lodManager = new LODStreamingManager((object) => gardenBase.bindShadows(object));
 for (const mod of createAllLODModules()) {
   lodManager.register(mod);
@@ -320,6 +320,7 @@ function distanceFromStudy(meta: GardenComponentMeta): number {
   const dz = camera.position.z - meta.position.z;
   const distance = Math.hypot(dx, dz);
   if (meta.id === 'lago') return Math.abs(distance - pondShoreRadius(Math.atan2(dz, dx)));
+  if (meta.id === 'casa-arvore' || meta.id === 'estufa') return Math.max(0, distance - 1.55);
   return distance;
 }
 

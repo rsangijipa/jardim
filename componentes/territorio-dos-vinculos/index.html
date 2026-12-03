@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR" data-garden-ready="manual">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Território dos Vínculos — Casa da Árvore, Caixa de Areia e Santuário 3D</title>
+    <meta
+      name="description"
+      content="Explore o Território dos Vínculos: casa na árvore, caixa de areia sensorial e santuário meditativo."
+    />
+    <meta property="og:title" content="Território dos Vínculos — Casa da Árvore, Caixa de Areia e Santuário 3D" />
+    <meta
+      property="og:description"
+      content="Explore uma casa na árvore em uma clareira 3D e veja como cada emoção muda o clima."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="../../../Sistema/shared/sangi-bridge.js" defer></script>
+    <script>
+      (function () {
+        var origRaf = window.requestAnimationFrame.bind(window);
+        var origCaf = window.cancelAnimationFrame.bind(window);
+        var origAudio = window.AudioContext || window.webkitAudioContext;
+        var activeCtxs = [];
+        var activeRafIds = new Set();
+        var pendingCallbacks = [];
+        var disposed = false;
+        var paused = false;
+        var sceneReadySent = false;
+        var renderedFrames = 0;
+
+        if (origAudio) {
+          var PatchedAudio = function () {
+            var ctx = new origAudio();
+            activeCtxs.push(ctx);
+            return ctx;
+          };
+          PatchedAudio.prototype = origAudio.prototype;
+          if (window.AudioContext) window.AudioContext = PatchedAudio;
+          if (window.webkitAudioContext) window.webkitAudioContext = PatchedAudio;
+        }
+        window.requestAnimationFrame = function (cb) {
+          if (disposed) return 0;
+          if (paused) {
+            pendingCallbacks.push(cb);
+            return 0;
+          }
+          var wrappedId = 0;
+          wrappedId = origRaf(function (ts) {
+            activeRafIds.delete(wrappedId);
+            if (disposed) return;
+            if (paused) {
+              pendingCallbacks.push(cb);
+              return;
+            }
+            cb(ts);
+            if (!sceneReadySent) {
+              var canvas = document.querySelector('#root canvas');
+              if (canvas && canvas.width > 64 && canvas.height > 64) {
+                renderedFrames++;
+                if (renderedFrames >= 4) {
+                  sceneReadySent = true;
+                  document.documentElement.dataset.gardenSceneReady = 'true';
+                  document.dispatchEvent(new Event('jardim:scene-ready'));
+                }
+              }
+            }
+          });
+          activeRafIds.add(wrappedId);
+          return wrappedId;
+        };
+        window.cancelAnimationFrame = function (id) {
+          activeRafIds.delete(id);
+          return origCaf(id);
+        };
+        function setPaused(nextPaused) {
+          if (disposed) return;
+          paused = Boolean(nextPaused);
+          if (!paused) {
+            while (pendingCallbacks.length) {
+              var cb = pendingCallbacks.shift();
+              if (typeof cb === 'function') window.requestAnimationFrame(cb);
+            }
+          }
+        }
+        function disposeRuntime() {
+          if (disposed) return;
+          disposed = true;
+          paused = true;
+          pendingCallbacks.length = 0;
+          activeRafIds.forEach(function (id) { try { origCaf(id); } catch (e) {} });
+          activeRafIds.clear();
+          activeCtxs.forEach(function (c) { try { if (c.state !== 'closed') c.close(); } catch (e) {} });
+          activeCtxs.length = 0;
+        }
+        window.addEventListener('sangi:pause', function () { setPaused(true); });
+        window.addEventListener('sangi:resume', function () { setPaused(false); });
+        window.addEventListener('sangi:dispose', disposeRuntime);
+        window.addEventListener('beforeunload', disposeRuntime);
+        window.addEventListener('message', function (ev) {
+          if (ev.origin !== location.origin || ev.source !== window.parent) return;
+          if (ev.data && ev.data.type === 'jardim:portal-park') setPaused(true);
+          if (ev.data && ev.data.type === 'jardim:portal-activate') setPaused(false);
+          if (ev.data && ev.data.type === 'jardim:portal-dispose') disposeRuntime();
+        });
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-pumisJkU.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DVBPVe9c.css">
+    <link rel="stylesheet" href="./assets/treehouse.css" />
+    <link rel="stylesheet" href="./assets/premium-vinculos.css" />
+    <script src="./assets/premium-vinculos.js" defer></script>
+  <!-- sangi-projetos3d-polish -->
+<style id="sangi-projetos3d-polish-css">
+@media (max-width: 640px) {
+  button, a[role="button"], select, [role="button"] {
+    min-height: 44px !important;
+    min-width: 44px !important;
+    touch-action: manipulation;
+  }
+  input[type="range"] {
+    min-height: 44px !important;
+    touch-action: pan-x;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

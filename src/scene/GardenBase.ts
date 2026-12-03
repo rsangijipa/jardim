@@ -904,7 +904,7 @@ export class GardenBase {
     ctx.fillText('JARDIM BOTÂNICO', 128, 56);
     ctx.fillStyle = '#b9cf9e';
     ctx.font = 'italic 16px Georgia, serif';
-    ctx.fillText('21 Estudos Naturais', 128, 88);
+    ctx.fillText('22 Estudos Naturais', 128, 88);
     const plaqueTex = new THREE.CanvasTexture(canvas);
     plaqueTex.colorSpace = THREE.SRGBColorSpace;
     const plaque = new THREE.Mesh(
@@ -947,7 +947,7 @@ export class GardenBase {
       [9.6, -9.8, 4.7, -0.11],
       [-5.2, 12.2, 4.4, 0.12],
       [5.8, 11.4, 4.8, -0.14],
-      [-10.8, 4.6, 5.1, 0.1],
+      [-9.2, 7.6, 5.1, 0.1],
     ];
     for (const [px, pz, height, lean] of palmSpots) {
       const py = getTerrainHeight(px, pz);
