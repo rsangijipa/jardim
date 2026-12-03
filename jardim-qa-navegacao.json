@@ -1,0 +1,14 @@
+{
+  "browser": "158.0.8127.89",
+  "studies": [],
+  "preloadNavigation": {
+    "id": "suculenta",
+    "warm": true,
+    "readyMs": 3158,
+    "openMs": 10197
+  },
+  "mobile": {
+    "viewport": "390x844",
+    "touchJoystick": true
+  }
+}

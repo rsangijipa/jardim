@@ -1,0 +1,20 @@
+{
+  "name": "jardim-botanico-3d",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Jardim Botânico 3D Realista integrando todos os componentes analisados",
+  "scripts": {
+    "dev": "vite --port 5175",
+    "build": "tsc && vite build",
+    "preview": "vite preview --port 4175"
+  },
+  "dependencies": {
+    "three": "^0.173.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.173.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}

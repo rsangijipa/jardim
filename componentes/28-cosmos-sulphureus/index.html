@@ -1,0 +1,2406 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cosmos Sulphureus — Estúdio Macro 3D</title>
+  <meta name="description" content="Cosmos Sulphureus — experiência interativa 3D da coleção Cenas 3D no Sangi3D.">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --glass-bg: rgba(20, 17, 13, 0.62);
+      --glass-border: rgba(255, 224, 178, 0.18);
+      --glass-hover: rgba(255, 168, 52, 0.18);
+      --accent: #ff9d2e;
+      --accent-soft: rgba(255, 157, 46, 0.22);
+      --text-main: #fff8ee;
+      --text-muted: rgba(255, 240, 218, 0.72);
+      --shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #2b2a1e;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Loading Overlay */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: radial-gradient(circle at 50% 42%, #4a3418 0%, #1d1a12 75%);
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    #loader.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loader-ring {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 174, 66, 0.2);
+      border-top-color: var(--accent);
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loader-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-main);
+    }
+
+    .loader-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* HUD Wrapper */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+      transition: opacity 0.35s ease;
+    }
+
+    #hud.hud-hidden .hud-fade {
+      opacity: 0;
+      pointer-events: none !important;
+      transform: translateY(6px);
+    }
+
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow);
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-pill {
+      pointer-events: auto;
+      padding: 10px 14px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffd27a, #f26c0c);
+      box-shadow: 0 0 12px rgba(255, 157, 46, 0.85);
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-text p {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+      box-shadow: var(--shadow);
+    }
+
+    .icon-btn:hover {
+      background: rgba(42, 33, 22, 0.78);
+      border-color: rgba(255, 180, 84, 0.45);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.96);
+    }
+
+    .icon-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #ffd9a6;
+    }
+
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    #btn-hud-toggle {
+      pointer-events: auto;
+      opacity: 1 !important;
+      transform: none !important;
+    }
+
+    /* Bottom Immersive Bar */
+    .immersive-bar {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 16px;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      scrollbar-width: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .immersive-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .cam-btn {
+      white-space: nowrap;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 13px;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .cam-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .cam-btn.active {
+      background: linear-gradient(135deg, rgba(255, 157, 46, 0.32), rgba(224, 96, 12, 0.28));
+      border-color: rgba(255, 174, 72, 0.55);
+      color: #fff6e6;
+      font-weight: 600;
+    }
+
+    /* Studio Controls Drawer */
+    .studio-panel {
+      position: absolute;
+      top: 66px;
+      right: 16px;
+      width: 286px;
+      max-height: calc(100vh - 150px);
+      overflow-y: auto;
+      border-radius: 16px;
+      padding: 15px;
+      pointer-events: auto;
+      transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+    }
+
+    .studio-panel.collapsed {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(14px);
+      pointer-events: none;
+    }
+
+    .panel-section {
+      margin-bottom: 14px;
+    }
+
+    .panel-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .chip-btn {
+      padding: 7px 6px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 224, 178, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: center;
+    }
+
+    .chip-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+    }
+
+    .chip-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: #ffe2b8;
+      font-weight: 600;
+    }
+
+    .slider-row {
+      margin-bottom: 10px;
+    }
+
+    .slider-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      margin-bottom: 5px;
+    }
+
+    .slider-val {
+      font-variant-numeric: tabular-nums;
+      color: #ffc57a;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 232, 200, 0.18);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #fff5e6;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #fff5e6;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+
+    .stats-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 224, 178, 0.12);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .stats-row strong {
+      color: #ffd89f;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .reset-link {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    .reset-link:hover {
+      text-decoration: underline;
+    }
+
+    /* Botanical Info Popover */
+    .botanical-card {
+      position: absolute;
+      left: 16px;
+      bottom: 78px;
+      width: 280px;
+      max-width: calc(100vw - 32px);
+      border-radius: 14px;
+      padding: 13px 14px;
+      pointer-events: auto;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(8px);
+      transition: all 0.25s ease;
+    }
+
+    .botanical-card.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .botanical-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .botanical-badge {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #ffbe6b;
+    }
+
+    .botanical-close {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      padding: 2px 4px;
+    }
+
+    .botanical-close:hover {
+      color: var(--text-main);
+    }
+
+    .botanical-title {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    .botanical-desc {
+      font-size: 12px;
+      line-height: 1.48;
+      color: var(--text-muted);
+    }
+
+    /* 3D Projected Botanical Pins */
+    #pins-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .pin-dot {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      margin-left: -11px;
+      margin-top: -11px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 245, 226, 0.92);
+      background: rgba(255, 146, 28, 0.82);
+      box-shadow: 0 0 0 4px rgba(255, 157, 46, 0.26), 0 4px 12px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fff;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .pin-dot:hover {
+      transform: scale(1.2);
+      background: #ff8c14;
+    }
+
+    /* Hint toast */
+    .hint-pill {
+      position: absolute;
+      bottom: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: rgba(255, 244, 228, 0.85);
+      background: rgba(20, 17, 13, 0.52);
+      border: 1px solid rgba(255, 224, 178, 0.14);
+      pointer-events: none;
+      opacity: 0.9;
+      transition: opacity 0.6s ease;
+      white-space: nowrap;
+    }
+
+    .hint-pill.fade-out {
+      opacity: 0;
+    }
+
+    @media (max-width: 640px) {
+      .brand-text p { display: none; }
+      .icon-btn span { display: none; }
+      .icon-btn { padding: 0 10px; }
+      .studio-panel { width: calc(100vw - 32px); right: 16px; left: 16px; }
+      .botanical-card { bottom: 76px; }
+    }
+  </style>
+  <script src="/Sistema/shared/sangi-bridge.js"></script>
+<!-- sangi-cenas3d-polish -->
+<style id="sangi-cenas3d-polish-css">
+@media (max-width: 640px) {
+  button, a[role="button"], select, [role="button"] {
+    min-height: 44px !important;
+    min-width: 44px !important;
+    touch-action: manipulation;
+  }
+  input[type="range"] {
+    min-height: 44px !important;
+    touch-action: pan-x;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+  <div id="loader">
+    <div class="loader-ring"></div>
+    <div class="loader-title">Cosmos Sulphureus 3D</div>
+    <div class="loader-sub">Sintetizando pétalas translúcidas e luz solar...</div>
+  </div>
+
+  <div id="canvas-container" aria-label="Cena 3D interativa de flor Cosmos laranja em macro"></div>
+  <div id="pins-layer"></div>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="brand-pill glass hud-fade">
+        <div class="brand-dot"></div>
+        <div class="brand-text">
+          <h1>Cosmos Sulphureus</h1>
+          <p>Estúdio Macro 3D • Contraluz &amp; SSS</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-inspect" class="icon-btn hud-fade" type="button" title="Inspeção Botânica">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span>Botânica</span>
+        </button>
+        <button id="btn-audio" class="icon-btn hud-fade" type="button" title="Som ambiente do jardim">
+          <svg id="icon-audio-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+          <svg id="icon-audio-on" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>Som</span>
+        </button>
+        <button id="btn-studio" class="icon-btn hud-fade" type="button" title="Controles de Luz e Física">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Estúdio</span>
+        </button>
+        <button id="btn-hud-toggle" class="icon-btn" type="button" title="Mostrar/Ocultar interface (H)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <aside id="studio-panel" class="studio-panel glass collapsed hud-fade" aria-label="Controles do estúdio 3D">
+      <div class="panel-section">
+        <div class="section-label">Iluminação</div>
+        <div class="preset-grid">
+          <button class="chip-btn active" data-light="midday" type="button">Sol a Pino</button>
+          <button class="chip-btn" data-light="golden" type="button">Dourada</button>
+          <button class="chip-btn" data-light="morning" type="button">Manhã</button>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-label">Óptica &amp; Movimento</div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Elevação Solar</span><span id="val-elev" class="slider-val">68°</span></div>
+          <input id="sl-elev" type="range" min="18" max="85" step="1" value="68" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Azimute Solar</span><span id="val-azim" class="slider-val">22°</span></div>
+          <input id="sl-azim" type="range" min="-180" max="180" step="1" value="22" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Translucidez (SSS)</span><span id="val-sss" class="slider-val">100%</span></div>
+          <input id="sl-sss" type="range" min="0" max="160" step="2" value="100" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Brisa do Jardim</span><span id="val-wind" class="slider-val">35%</span></div>
+          <input id="sl-wind" type="range" min="0" max="100" step="1" value="35" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-header"><span>Exposição</span><span id="val-exp" class="slider-val">1.08</span></div>
+          <input id="sl-exp" type="range" min="0.75" max="1.45" step="0.01" value="1.08" />
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <div class="section-label">Qualidade Gráfica</div>
+        <div class="preset-grid">
+          <button class="chip-btn active" data-quality="high" type="button">Alta</button>
+          <button class="chip-btn" data-quality="balanced" type="button">Equilibrada</button>
+          <button class="chip-btn" data-quality="lite" type="button">Leve</button>
+        </div>
+      </div>
+
+      <div class="stats-row">
+        <div><strong id="stat-fps">60</strong> FPS • <strong id="stat-calls">0</strong> calls</div>
+        <button id="btn-reset-cam" class="reset-link" type="button">Resetar Vista</button>
+      </div>
+    </aside>
+
+    <div id="botanical-card" class="botanical-card glass hud-fade" role="dialog" aria-live="polite">
+      <div class="botanical-header">
+        <span id="bio-tag" class="botanical-badge">Anatomia Floral</span>
+        <button id="bio-close" class="botanical-close" type="button" aria-label="Fechar ficha">&times;</button>
+      </div>
+      <div id="bio-title" class="botanical-title">Pétalas Liguladas</div>
+      <p id="bio-desc" class="botanical-desc"></p>
+    </div>
+
+    <div id="hint-pill" class="hint-pill hud-fade">Arraste para orbitar • Pinça ou scroll para zoom • Clique na flor para inspecionar</div>
+
+    <nav class="immersive-bar glass hud-fade" aria-label="Ângulos de câmera">
+      <button class="cam-btn active" data-cam="macro" type="button">Macro Original</button>
+      <button class="cam-btn" data-cam="top" type="button">Topo &amp; Pólen</button>
+      <button class="cam-btn" data-cam="rim" type="button">Contraluz</button>
+      <button class="cam-btn" data-cam="garden" type="button">Jardim Livre</button>
+    </nav>
+  </div>
+
+  <script src="/Sistema/shared/vendor/three-r128.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      if (typeof THREE === 'undefined') {
+        document.getElementById('loader').innerHTML =
+          '<div class="loader-title">Não foi possível carregar Three.js</div><div class="loader-sub">Verifique sua conexão e recarregue a página.</div>';
+        return;
+      }
+
+      /* =====================================================================
+         1. STATE & CONFIGURATION
+         ===================================================================== */
+      const state = {
+        sunElevation: 68,
+        sunAzimuth: 22,
+        sssIntensity: 1.0,
+        windStrength: 0.35,
+        exposure: 0.96,
+        quality: 'high',
+        lightPreset: 'midday',
+        inspectMode: false,
+        audioEnabled: false,
+        hudHidden: false,
+        activeCamera: 'macro'
+      };
+
+      const LIGHT_PRESETS = {
+        midday: {
+          elev: 68, azim: 22, exp: 0.96, sss: 0.9,
+          sunColor: 0xfff0d6, sunInt: 2.8,
+          hemiSky: 0xd2e6bc, hemiGround: 0x7a5a2c, hemiInt: 0.8,
+          fillColor: 0xffc27a, fillInt: 0.6,
+          skyTop: new THREE.Color('#5d7f3c'),
+          skyMid: new THREE.Color('#c9b48c'),
+          skyBot: new THREE.Color('#3f5a27'),
+          sunGlow: new THREE.Color('#fff1c9')
+        },
+        golden: {
+          elev: 28, azim: 48, exp: 1.02, sss: 1.1,
+          sunColor: 0xffb35c, sunInt: 3.4,
+          hemiSky: 0xffc88a, hemiGround: 0x4b341c, hemiInt: 0.72,
+          fillColor: 0xff8c38, fillInt: 0.65,
+          skyTop: new THREE.Color('#68462c'),
+          skyMid: new THREE.Color('#d49a64'),
+          skyBot: new THREE.Color('#353820'),
+          sunGlow: new THREE.Color('#ffbd6b')
+        },
+        morning: {
+          elev: 46, azim: -35, exp: 0.96, sss: 0.8,
+          sunColor: 0xfff8eb, sunInt: 2.65,
+          hemiSky: 0xcbe2d8, hemiGround: 0x55663e, hemiInt: 0.98,
+          fillColor: 0xffe4b5, fillInt: 0.5,
+          skyTop: new THREE.Color('#709468'),
+          skyMid: new THREE.Color('#d2d4c2'),
+          skyBot: new THREE.Color('#425937'),
+          sunGlow: new THREE.Color('#fff8df')
+        }
+      };
+
+      // Camera Presets (spherical coords around target)
+      // 'macro' matches the exact upward-looking underside photo composition!
+      const CAMERA_PRESETS = {
+        macro: {
+          target: new THREE.Vector3(0.05, 0.25, 0.0),
+          theta: 0.14,
+          phi: 2.16, // looking up from beneath the flower!
+          radius: 4.55,
+          fov: 40
+        },
+        top: {
+          target: new THREE.Vector3(0.0, 0.12, 0.0),
+          theta: 0.45,
+          phi: 0.52,
+          radius: 5.4,
+          fov: 42
+        },
+        rim: {
+          target: new THREE.Vector3(0.0, -0.15, 0.0),
+          theta: -1.18,
+          phi: 1.62,
+          radius: 5.1,
+          fov: 38
+        },
+        garden: {
+          target: new THREE.Vector3(0.15, 0.0, -0.6),
+          theta: 0.35,
+          phi: 1.48,
+          radius: 9.2,
+          fov: 46
+        }
+      };
+
+      const BOTANICAL_INFO = {
+        petals: {
+          tag: 'Corola • Flores Liguladas',
+          title: 'Pétalas Plissadas com Contraluz',
+          desc: 'Oito flores liguladas laranja-açafrão com nervuras paralelas em relevo e ápice tridentado (três recortes). Sob luz direta de cima, a espessura fina gera espalhamento subsuperficial (SSS) dourado, escurecendo onde há sobreposição.'
+        },
+        outerSepals: {
+          tag: 'Invólucro Externo',
+          title: 'Brácteas Externas Lanceoladas',
+          desc: 'Oito brácteas verde-oliva estreitas e pontiagudas dispostas em estrela na base do capítulo, com nervuras claras longitudinais que sustentam o botão e criam contraste escuro contra as pétalas iluminadas.'
+        },
+        innerSepals: {
+          tag: 'Invólucro Interno',
+          title: 'Brácteas Internas Membranáceas',
+          desc: 'Camada interna mais larga e translúcida, em tom amarelo-âmbar pálido com manchas ferrugíneas na ponta, aderida à face inferior das pétalas.'
+        },
+        stem: {
+          tag: 'Pedúnculo Floral',
+          title: 'Haste Verde com Tricomas',
+          desc: 'Pedúnculo fino e estriado recoberto por micro-pelos translúcidos (tricomas) que capturam o brilho de recorte solar e ajudam a reter umidade.'
+        },
+        disc: {
+          tag: 'Capítulo Central',
+          title: 'Flores Tubulosas & Pólen',
+          desc: 'Centro composto por dezenas de minúsculas flores tubulosas em espiral de Fibonacci, ricas em néctar e pólen dourado que atraem abelhas e borboletas.'
+        },
+        ant: {
+          tag: 'Microfauna do Jardim',
+          title: 'Formiga Visitante no Cálice',
+          desc: 'Pequena formiga translúcida explorando a base das brácteas externas em busca de exsudatos doces — detalhe capturado na fotografia macro original.'
+        }
+      };
+
+      /* =====================================================================
+         2. RENDERER, SCENE & CAMERA
+         ===================================================================== */
+      const container = document.getElementById('canvas-container');
+      const renderer = (globalThis.JardimEstudo?.attach ?? (renderer => renderer))(new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false
+      }));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = state.exposure;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.physicallyCorrectLights = true;
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.08, 120);
+
+      // Procedural PMREM Environment Map for realistic botanical specular sheen
+      function createGardenEnvMap() {
+        const envCanvas = document.createElement('canvas');
+        envCanvas.width = 256;
+        envCanvas.height = 128;
+        const ctx = envCanvas.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 0, 128);
+        grad.addColorStop(0.0, '#fff6dc');
+        grad.addColorStop(0.28, '#d9d5b8');
+        grad.addColorStop(0.52, '#7d9253');
+        grad.addColorStop(0.75, '#596b38');
+        grad.addColorStop(1.0, '#363b22');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 256, 128);
+
+        // Warm sun disc in IBL
+        const sunGrad = ctx.createRadialGradient(140, 26, 2, 140, 26, 36);
+        sunGrad.addColorStop(0, 'rgba(255,250,225,1)');
+        sunGrad.addColorStop(0.4, 'rgba(255,205,120,0.6)');
+        sunGrad.addColorStop(1, 'rgba(255,180,80,0)');
+        ctx.fillStyle = sunGrad;
+        ctx.fillRect(0, 0, 256, 128);
+
+        const tex = new THREE.CanvasTexture(envCanvas);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.encoding = THREE.sRGBEncoding;
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        pmrem.compileEquirectangularShader();
+        const envRT = pmrem.fromEquirectangular(tex);
+        tex.dispose();
+        pmrem.dispose();
+        return envRT.texture;
+      }
+
+      scene.environment = createGardenEnvMap();
+
+      /* =====================================================================
+         3. LAYERED CINEMATIC LIGHTING
+         ===================================================================== */
+      const sunLight = new THREE.DirectionalLight(0xfff5e0, 3.1);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.set(2048, 2048);
+      sunLight.shadow.camera.near = 1;
+      sunLight.shadow.camera.far = 22;
+      const d = 4.2;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      sunLight.shadow.bias = -0.0006;
+      sunLight.shadow.normalBias = 0.015;
+      scene.add(sunLight);
+
+      const hemiLight = new THREE.HemisphereLight(0xdbe8c8, 0x6b5834, 0.85);
+      scene.add(hemiLight);
+
+      // Gentle warm ground-bounce fill from below so stem & sepals show rich botanical texture
+      const bounceLight = new THREE.DirectionalLight(0xffd28a, 0.55);
+      bounceLight.position.set(-2.5, -5.0, 3.2);
+      scene.add(bounceLight);
+
+      // Shared shader uniforms updated every frame
+      const sharedUniforms = {
+        uTime: { value: 0 },
+        uWind: { value: state.windStrength },
+        uSunDir: { value: new THREE.Vector3(0.2, 0.92, -0.32).normalize() },
+        uSunColor: { value: new THREE.Color(0xfff1c9) },
+        uSSSIntensity: { value: state.sssIntensity }
+      };
+
+      /* =====================================================================
+         4. PROCEDURAL GARDEN BOKEH SKY DOME (MATCHING PHOTO BACKGROUND)
+         ===================================================================== */
+      const skyUniforms = {
+        uTopColor: { value: LIGHT_PRESETS.midday.skyTop.clone() },
+        uMidColor: { value: LIGHT_PRESETS.midday.skyMid.clone() },
+        uBotColor: { value: LIGHT_PRESETS.midday.skyBot.clone() },
+        uSunColor: { value: LIGHT_PRESETS.midday.sunGlow.clone() },
+        uSunDir: sharedUniforms.uSunDir,
+        uTime: sharedUniforms.uTime
+      };
+
+      const skyGeo = new THREE.SphereGeometry(55, 40, 28);
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorldDir;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldDir = normalize(position);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTopColor;
+          uniform vec3 uMidColor;
+          uniform vec3 uBotColor;
+          uniform vec3 uSunColor;
+          uniform vec3 uSunDir;
+          uniform float uTime;
+          varying vec3 vWorldDir;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          }
+
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = hash(i);
+            float b = hash(i + vec2(1.0, 0.0));
+            float c = hash(i + vec2(0.0, 1.0));
+            float d = hash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }
+
+          void main() {
+            vec3 dir = normalize(vWorldDir);
+            float y = dir.y;
+
+            // Soft sunlit garden bokeh backdrop: sandy path cream patches + lush olive foliage
+            vec2 uv = vec2(atan(dir.x, dir.z) * 1.4, y * 2.6);
+            float n1 = noise(uv * 2.2 + vec2(0.4, 0.2));
+            float n2 = noise(uv * 4.5 - vec2(1.2, 0.7));
+            float foliagePatch = smoothstep(0.32, 0.72, n1 * 0.65 + n2 * 0.35);
+
+            // Base vertical blend
+            vec3 col = mix(uBotColor, uMidColor, smoothstep(-0.35, 0.35, y));
+            col = mix(col, uTopColor, smoothstep(0.45, 0.92, y));
+
+            // Warm sandy sunlit path bokeh blotches (like upper-left/mid-right of photo)
+            float sandPatch = smoothstep(0.42, 0.78, noise(uv * 1.6 + vec2(2.1, -0.8)));
+            col = mix(col, vec3(0.82, 0.76, 0.64), sandPatch * 0.58 * smoothstep(-0.1, 0.65, y));
+
+            // Out-of-focus foliage depth
+            col = mix(col, vec3(0.28, 0.42, 0.16), (1.0 - foliagePatch) * 0.42);
+
+            // Subtle out-of-focus orange cosmos blossom bokeh high in the background
+            vec3 bokehPos = normalize(vec3(0.18, 0.78, -0.58));
+            float bDist = length(dir - bokehPos);
+            float orangeBokeh = smoothstep(0.22, 0.04, bDist);
+            col = mix(col, vec3(0.95, 0.56, 0.12), orangeBokeh * 0.55);
+
+            // Soft circular lens bokeh highlights
+            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+            col += uSunColor * pow(sunDot, 5.0) * 0.32;
+            col += uSunColor * pow(sunDot, 28.0) * 0.42;
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const skyDome = new THREE.Mesh(skyGeo, skyMat);
+      scene.add(skyDome);
+
+      /* =====================================================================
+         5. PROCEDURAL PBR + BOTANICAL CANVAS TEXTURES
+         ===================================================================== */
+      function createPetalTextures() {
+        const size = 1024;
+        const colorCanvas = document.createElement('canvas');
+        const bumpCanvas = document.createElement('canvas');
+        const thickCanvas = document.createElement('canvas');
+        colorCanvas.width = bumpCanvas.width = thickCanvas.width = size;
+        colorCanvas.height = bumpCanvas.height = thickCanvas.height = size;
+
+        const cCtx = colorCanvas.getContext('2d');
+        const bCtx = bumpCanvas.getContext('2d');
+        const tCtx = thickCanvas.getContext('2d');
+
+        // Base vibrant Cosmos sulphureus orange gradient (bottom = base, top = tip)
+        const cGrad = cCtx.createLinearGradient(0, size, 0, 0);
+        cGrad.addColorStop(0.0, '#c84700');
+        cGrad.addColorStop(0.16, '#df5c04');
+        cGrad.addColorStop(0.45, '#ee7408');
+        cGrad.addColorStop(0.80, '#f58410');
+        cGrad.addColorStop(1.0, '#eb720a');
+        cCtx.fillStyle = cGrad;
+        cCtx.fillRect(0, 0, size, size);
+
+        // Base neutral bump & thickness
+        bCtx.fillStyle = '#808080';
+        bCtx.fillRect(0, 0, size, size);
+
+        const tGrad = tCtx.createLinearGradient(0, size, 0, 0);
+        tGrad.addColorStop(0.0, '#444444'); // thicker at base
+        tGrad.addColorStop(0.28, '#a6a6a6');
+        tGrad.addColorStop(0.75, '#e8e8e8'); // thinner / glowing in mid-upper blade
+        tGrad.addColorStop(1.0, '#ffffff'); // thinnest at serrated tip
+        tCtx.fillStyle = tGrad;
+        tCtx.fillRect(0, 0, size, size);
+
+        // Longitudinal fluted ribs & fine parallel vascular veins
+        const majorRibs = [0.14, 0.27, 0.39, 0.50, 0.61, 0.73, 0.86];
+        majorRibs.forEach((rx) => {
+          const x = rx * size;
+          const w = size * 0.055;
+          // Subtle warm-amber crease in color
+          const rGrad = cCtx.createLinearGradient(x - w, 0, x + w, 0);
+          rGrad.addColorStop(0, 'rgba(255, 175, 45, 0.0)');
+          rGrad.addColorStop(0.35, 'rgba(255, 168, 38, 0.16)');
+          rGrad.addColorStop(0.5, 'rgba(155, 45, 0, 0.34)');
+          rGrad.addColorStop(0.65, 'rgba(255, 168, 38, 0.16)');
+          rGrad.addColorStop(1, 'rgba(255, 175, 45, 0.0)');
+          cCtx.fillStyle = rGrad;
+          cCtx.fillRect(x - w, 0, w * 2, size);
+
+          // Bump ridge
+          const bGrad = bCtx.createLinearGradient(x - w * 0.8, 0, x + w * 0.8, 0);
+          bGrad.addColorStop(0, 'rgba(128,128,128,0)');
+          bGrad.addColorStop(0.5, 'rgba(235,235,235,0.75)');
+          bGrad.addColorStop(1, 'rgba(128,128,128,0)');
+          bCtx.fillStyle = bGrad;
+          bCtx.fillRect(x - w, 0, w * 2, size);
+
+          // Slightly thicker along major vascular bundles
+          const tRGrad = tCtx.createLinearGradient(x - w * 0.45, 0, x + w * 0.45, 0);
+          tRGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          tRGrad.addColorStop(0.5, 'rgba(55,55,55,0.55)');
+          tRGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          tCtx.fillStyle = tRGrad;
+          tCtx.fillRect(x - w * 0.5, 0, w, size);
+        });
+
+        // Hundreds of ultra-fine longitudinal botanical striations
+        for (let i = 0; i < 240; i++) {
+          const x = (i / 240) * size + (Math.random() - 0.5) * 3;
+          cCtx.strokeStyle = i % 2 === 0 ? 'rgba(255, 195, 70, 0.07)' : 'rgba(145, 42, 0, 0.08)';
+          cCtx.lineWidth = 1 + Math.random() * 1.4;
+          cCtx.beginPath();
+          cCtx.moveTo(x, size);
+          cCtx.lineTo(x + (Math.random() - 0.5) * 8, 0);
+          cCtx.stroke();
+
+          bCtx.strokeStyle = i % 2 === 0 ? 'rgba(210,210,210,0.16)' : 'rgba(65,65,65,0.16)';
+          bCtx.lineWidth = 1;
+          bCtx.beginPath();
+          bCtx.moveTo(x, size);
+          bCtx.lineTo(x, 0);
+          bCtx.stroke();
+        }
+
+        // Microscopic velvety epidermal cell sparkle/grain
+        for (let i = 0; i < 4800; i++) {
+          const x = Math.random() * size;
+          const y = Math.random() * size;
+          const alpha = 0.03 + Math.random() * 0.06;
+          cCtx.fillStyle = Math.random() > 0.45
+            ? `rgba(255, 220, 120, ${alpha})`
+            : `rgba(170, 55, 0, ${alpha * 0.8})`;
+          cCtx.fillRect(x, y, 2, 2);
+        }
+
+        const map = new THREE.CanvasTexture(colorCanvas);
+        map.encoding = THREE.sRGBEncoding;
+        map.anisotropy = 8;
+
+        const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+        bumpMap.anisotropy = 4;
+
+        const thicknessMap = new THREE.CanvasTexture(thickCanvas);
+        thicknessMap.anisotropy = 4;
+
+        return { map, bumpMap, thicknessMap };
+      }
+
+      function createOuterSepalTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 512, 0, 0);
+        g.addColorStop(0.0, '#4e6f1e');
+        g.addColorStop(0.35, '#2b4410');
+        g.addColorStop(0.80, '#1d2f0a');
+        g.addColorStop(1.0, '#152207');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 512);
+
+        // Pale green parallel veins visible on the dark outer bracts in the photo
+        [0.28, 0.42, 0.50, 0.58, 0.72].forEach((vx) => {
+          ctx.strokeStyle = 'rgba(138, 174, 62, 0.42)';
+          ctx.lineWidth = vx === 0.5 ? 4 : 2.2;
+          ctx.beginPath();
+          ctx.moveTo(vx * 256, 512);
+          ctx.lineTo(128 + (vx - 0.5) * 35, 20);
+          ctx.stroke();
+        });
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createInnerSepalTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 512, 0, 0);
+        g.addColorStop(0.0, '#788a28');
+        g.addColorStop(0.28, '#c59e36');
+        g.addColorStop(0.72, '#d9a43a');
+        g.addColorStop(0.90, '#c87e28');
+        g.addColorStop(1.0, '#e3be58');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 512);
+
+        // Distinctive reddish-brown rust spots near the apex of inner phyllaries (seen in photo!)
+        const rustGrad = ctx.createRadialGradient(128, 130, 8, 128, 150, 95);
+        rustGrad.addColorStop(0, 'rgba(145, 42, 12, 0.72)');
+        rustGrad.addColorStop(0.55, 'rgba(155, 52, 14, 0.38)');
+        rustGrad.addColorStop(1, 'rgba(145, 42, 12, 0)');
+        ctx.fillStyle = rustGrad;
+        ctx.fillRect(0, 0, 256, 300);
+
+        // Fine membranous veins
+        for (let i = 0; i < 16; i++) {
+          const x = (i / 16) * 256;
+          ctx.strokeStyle = 'rgba(255, 224, 130, 0.16)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, 512);
+          ctx.lineTo(128 + (x - 128) * 0.2, 0);
+          ctx.stroke();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+      }
+
+      function createStemTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256; c.height = 512;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#7ba838';
+        ctx.fillRect(0, 0, 256, 512);
+
+        // Longitudinal fibrous striations
+        for (let i = 0; i < 64; i++) {
+          const x = (i / 64) * 256;
+          ctx.fillStyle = i % 2 === 0 ? 'rgba(176, 214, 96, 0.25)' : 'rgba(62, 98, 22, 0.24)';
+          ctx.fillRect(x, 0, 3, 512);
+        }
+
+        // Subtle organic mottling
+        for (let i = 0; i < 600; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(210, 238, 145, 0.12)' : 'rgba(54, 86, 18, 0.12)';
+          ctx.fillRect(Math.random() * 256, Math.random() * 512, 2, 10);
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(1, 3);
+        return tex;
+      }
+
+      /* =====================================================================
+         6. CUSTOM BACKLIT SSS + WIND SHADER INJECTION
+         ===================================================================== */
+      function enhanceWithBotanicalSSS(material, options) {
+        const sssColor = new THREE.Color(options.sssColor || 0xff9212);
+        const sssScale = options.sssScale !== undefined ? options.sssScale : 1.0;
+        const windAmp = options.windAmp !== undefined ? options.windAmp : 0.12;
+        const phase = options.phase || 0.0;
+        const thicknessMap = options.thicknessMap || null;
+
+        material.customProgramCacheKey = () => (thicknessMap ? 'botanical-sss-thick' : 'botanical-sss-plain');
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = sharedUniforms.uTime;
+          shader.uniforms.uWind = sharedUniforms.uWind;
+          shader.uniforms.uSunDir = sharedUniforms.uSunDir;
+          shader.uniforms.uSunColor = sharedUniforms.uSunColor;
+          shader.uniforms.uSSSIntensity = sharedUniforms.uSSSIntensity;
+          shader.uniforms.uSSSColor = { value: sssColor };
+          shader.uniforms.uSSSScale = { value: sssScale };
+          shader.uniforms.uWindAmp = { value: windAmp };
+          shader.uniforms.uPhase = { value: phase };
+          if (thicknessMap) {
+            shader.uniforms.uThicknessMap = { value: thicknessMap };
+          }
+
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+               uniform float uTime;
+               uniform float uWind;
+               uniform float uWindAmp;
+               uniform float uPhase;
+               varying vec2 vBotUv;
+               varying vec3 vBotWorldPos;
+               varying vec3 vBotWorldNormal;`
+            )
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+               vBotUv = uv;
+               float flex = pow(clamp(uv.y, 0.0, 1.0), 1.65);
+               float wave1 = sin(uTime * 1.9 + uPhase + position.z * 0.7) * uWind * uWindAmp * flex;
+               float wave2 = cos(uTime * 3.1 + uPhase * 1.7 + uv.x * 3.14) * uWind * uWindAmp * 0.35 * flex;
+               transformed.y += wave1 + wave2;
+               transformed.x += wave2 * 0.3;`
+            )
+            .replace(
+              '#include <worldpos_vertex>',
+              `#include <worldpos_vertex>
+               vec4 botWp = modelMatrix * vec4(transformed, 1.0);
+               vBotWorldPos = botWp.xyz;
+               vBotWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+            );
+
+          const thickDecl = thicknessMap ? 'uniform sampler2D uThicknessMap;' : '';
+          const thickSample = thicknessMap
+            ? 'float thick = texture2D(uThicknessMap, vBotUv).r;'
+            : 'float thick = mix(0.35, 1.0, vBotUv.y);';
+
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <common>',
+              `#include <common>
+               uniform vec3 uSunDir;
+               uniform vec3 uSunColor;
+               uniform float uSSSIntensity;
+               uniform vec3 uSSSColor;
+               uniform float uSSSScale;
+               ${thickDecl}
+               varying vec2 vBotUv;
+               varying vec3 vBotWorldPos;
+               varying vec3 vBotWorldNormal;`
+            )
+            .replace(
+              '#include <lights_fragment_end>',
+              `#include <lights_fragment_end>
+               {
+                 vec3 V = normalize(cameraPosition - vBotWorldPos);
+                 vec3 L = normalize(uSunDir);
+                 vec3 N = normalize(vBotWorldNormal);
+                 if (!gl_FrontFacing) N = -N;
+                 ${thickSample}
+
+                 // Backlit Subsurface Scattering (stained-glass solar transmission through petals)
+                 vec3 H = normalize(L + N * 0.38);
+                 float VdotH = pow(clamp(dot(V, -H), 0.0, 1.0), 2.4);
+                 float wrapTrans = clamp((dot(-N, L) + 0.55) / 1.55, 0.0, 1.0);
+                 float backLit = (VdotH * 1.25 + wrapTrans * 0.72) * thick * uSSSIntensity * uSSSScale;
+
+                 // Delicate cellular velvet rim sheen along fluted ridges
+                 float fresnel = pow(1.0 - abs(dot(N, V)), 2.8);
+                 vec3 rimSheen = uSunColor * fresnel * 0.16 * clamp(dot(L, vec3(0.0, 1.0, 0.0)) + 0.4, 0.0, 1.0);
+
+                 reflectedLight.directDiffuse += uSSSColor * uSunColor * backLit * 0.92 + rimSheen;
+               }`
+            );
+        };
+      }
+
+      /* =====================================================================
+         7. PROCEDURAL BOTANICAL GEOMETRY BUILDERS
+         ===================================================================== */
+      function createCosmosPetalGeometry(seed) {
+        const uSegs = 28;
+        const vSegs = 36;
+        const geo = new THREE.BufferGeometry();
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+
+        const length = 2.65 + (Math.sin(seed * 13.7) * 0.12);
+        const maxWidth = 1.48 + (Math.cos(seed * 9.3) * 0.08);
+        const arch = 0.24 + (Math.sin(seed * 5.1) * 0.05);
+        const twist = Math.sin(seed * 7.7) * 0.06;
+
+        for (let iv = 0; iv <= vSegs; iv++) {
+          const v = iv / vSegs; // 0 = base at calyx, 1 = serrated tip
+          for (let iu = 0; iu <= uSegs; iu++) {
+            const u = iu / uSegs; // 0..1 across width
+            const centeredU = (u - 0.5) * 2.0; // -1..1
+
+            // Obovate cosmos petal width profile
+            let halfW;
+            if (v < 0.72) {
+              halfW = 0.11 + Math.pow(v / 0.72, 0.76) * (maxWidth * 0.5 - 0.11);
+            } else {
+              const t = (v - 0.72) / 0.28;
+              halfW = (maxWidth * 0.5) * (1.0 - 0.22 * t * t);
+            }
+
+            // Tridentate / serrated notched tip (signature Cosmos sulphureus silhouette!)
+            let tipMod = 1.0;
+            if (v > 0.78) {
+              const tipBlend = (v - 0.78) / 0.22;
+              const absU = Math.abs(centeredU);
+              // Central main peak, two sharp V-notches around |u| ~ 0.34, flanking teeth at |u| ~ 0.60, secondary micro-notches
+              const centerTooth = Math.exp(-Math.pow(absU / 0.24, 2.0)) * 0.095;
+              const sideTooth = Math.exp(-Math.pow((absU - 0.56) / 0.18, 2.0)) * 0.055;
+              const notch1 = -Math.exp(-Math.pow((absU - 0.33) / 0.075, 2.0)) * 0.068;
+              const notch2 = -Math.exp(-Math.pow((absU - 0.78) / 0.08, 2.0)) * 0.048;
+              const edgeRound = -Math.pow(absU, 3.2) * 0.11;
+              tipMod = 1.0 + tipBlend * (centerTooth + sideTooth + notch1 + notch2 + edgeRound);
+            }
+
+            const z = v * length * tipMod;
+            const x = centeredU * halfW;
+
+            // Pronounced longitudinal fluted ribs (plissado) creating glowing/shaded bands in backlight!
+            const ribEnvelope = Math.sin(v * Math.PI) * (1.0 - 0.25 * centeredU * centeredU);
+            const majorFlutes = Math.cos(centeredU * Math.PI * 3.5) * 0.052 * ribEnvelope;
+            const minorFlutes = Math.sin(centeredU * Math.PI * 8.0) * 0.014 * ribEnvelope;
+
+            // Gentle natural cupping & outward arch
+            const cup = (centeredU * centeredU) * 0.11 * Math.sin(v * Math.PI * 0.88);
+            const yArch = Math.sin(v * Math.PI * 0.78) * arch - v * v * 0.14;
+            const organicRipple = Math.sin(v * 6.0 + seed) * 0.015 * Math.abs(centeredU);
+
+            const y = yArch + cup + majorFlutes + minorFlutes + organicRipple + centeredU * v * twist;
+
+            positions.push(x, y, z);
+            uvs.push(u, v);
+          }
+        }
+
+        const stride = uSegs + 1;
+        for (let iv = 0; iv < vSegs; iv++) {
+          for (let iu = 0; iu < uSegs; iu++) {
+            const a = iv * stride + iu;
+            const b = a + 1;
+            const c = a + stride;
+            const d = c + 1;
+            indices.push(a, c, b);
+            indices.push(b, c, d);
+          }
+        }
+
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function createBractGeometry(length, maxWidth, curlDown, thicknessCurve) {
+        const uSegs = 8;
+        const vSegs = 16;
+        const geo = new THREE.BufferGeometry();
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+
+        for (let iv = 0; iv <= vSegs; iv++) {
+          const v = iv / vSegs;
+          // Sharp lance profile tapering cleanly to a fine point
+          const halfW = maxWidth * 0.5 * Math.pow(1.0 - v, 0.72) * (0.45 + 0.55 * Math.sin(Math.min(v * 2.8, Math.PI * 0.5)));
+          for (let iu = 0; iu <= uSegs; iu++) {
+            const u = iu / uSegs;
+            const cu = (u - 0.5) * 2.0;
+            const x = cu * halfW;
+            const z = v * length;
+            // Subtle keel ridge down the center + graceful curve
+            const keel = (1.0 - Math.abs(cu)) * thicknessCurve * (1.0 - v);
+            const y = -Math.pow(v, 1.55) * curlDown + keel;
+            positions.push(x, y, z);
+            uvs.push(u, v);
+          }
+        }
+
+        const stride = uSegs + 1;
+        for (let iv = 0; iv < vSegs; iv++) {
+          for (let iu = 0; iu < uSegs; iu++) {
+            const a = iv * stride + iu;
+            const b = a + 1;
+            const c = a + stride;
+            const d = c + 1;
+            indices.push(a, c, b);
+            indices.push(b, c, d);
+          }
+        }
+
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      /* =====================================================================
+         8. BUILD HERO COSMOS FLOWER (MAIN SUBJECT)
+         ===================================================================== */
+      const petalTex = createPetalTextures();
+      const outerSepalTex = createOuterSepalTexture();
+      const innerSepalTex = createInnerSepalTexture();
+      const stemTex = createStemTexture();
+
+      const flowerRoot = new THREE.Group();
+      scene.add(flowerRoot);
+
+      // Slight organic tilt matching the photo's natural botanical posture
+      const flowerHead = new THREE.Group();
+      flowerHead.position.set(0, 0.28, 0);
+      flowerHead.rotation.set(0.14, 0.08, -0.05);
+      flowerRoot.add(flowerHead);
+
+      const interactiveMeshes = [];
+
+      // --- A. 8 Overlapping Ray Petals ---
+      const petalCount = 8;
+      for (let i = 0; i < petalCount; i++) {
+        const angle = (i / petalCount) * Math.PI * 2 + 0.16;
+        const pGeo = createCosmosPetalGeometry(i + 1.3);
+        const pMat = new THREE.MeshStandardMaterial({
+          map: petalTex.map,
+          bumpMap: petalTex.bumpMap,
+          bumpScale: 0.032,
+          roughness: 0.52,
+          metalness: 0.02,
+          side: THREE.DoubleSide
+        });
+
+        // Vary warm hue slightly per petal for natural organic realism
+        const hueShift = (i % 2 === 0 ? 1.0 : 0.96);
+        pMat.color.setRGB(1.0, 0.9 * hueShift, 0.82);
+
+        enhanceWithBotanicalSSS(pMat, {
+          sssColor: 0xff6a00,
+          sssScale: 0.72,
+          windAmp: 0.14,
+          phase: i * 0.85,
+          thicknessMap: petalTex.thicknessMap
+        });
+
+        const petal = new THREE.Mesh(pGeo, pMat);
+        petal.castShadow = true;
+        petal.receiveShadow = true;
+        petal.userData.part = 'petals';
+
+        // Stagger height slightly so adjacent petals overlap cleanly without z-fighting
+        const layerOffset = (i % 2) * 0.035 + Math.sin(i * 2.1) * 0.012;
+        const pivot = new THREE.Group();
+        pivot.rotation.y = angle;
+        petal.position.set(0, 0.05 + layerOffset, 0.24);
+        petal.rotation.x = -0.08 + (i % 2 === 0 ? 0.03 : -0.02);
+        pivot.add(petal);
+        flowerHead.add(pivot);
+        interactiveMeshes.push(petal);
+      }
+
+      // --- B. 8 Inner Translucent Phyllaries (with reddish-brown tips) ---
+      const innerBractGeo = createBractGeometry(1.18, 0.34, 0.02, 0.022);
+      const innerBractMat = new THREE.MeshStandardMaterial({
+        map: innerSepalTex,
+        roughness: 0.58,
+        metalness: 0.0,
+        side: THREE.DoubleSide
+      });
+      enhanceWithBotanicalSSS(innerBractMat, {
+        sssColor: 0xffc648,
+        sssScale: 0.95,
+        windAmp: 0.03,
+        phase: 0.5
+      });
+
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2 + 0.16;
+        const bract = new THREE.Mesh(innerBractGeo, innerBractMat);
+        bract.castShadow = true;
+        bract.receiveShadow = true;
+        bract.userData.part = 'innerSepals';
+        const pivot = new THREE.Group();
+        pivot.rotation.y = angle;
+        bract.position.set(0, -0.015, 0.24);
+        bract.rotation.x = 0.04;
+        pivot.add(bract);
+        flowerHead.add(pivot);
+        interactiveMeshes.push(bract);
+      }
+
+      // --- C. 8 Outer Dark-Green Star Phyllaries (Calyx) ---
+      const outerBractGeo = createBractGeometry(0.92, 0.21, 0.14, 0.03);
+      const outerBractMat = new THREE.MeshStandardMaterial({
+        map: outerSepalTex,
+        roughness: 0.62,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      });
+      enhanceWithBotanicalSSS(outerBractMat, {
+        sssColor: 0x6a9a22,
+        sssScale: 0.32,
+        windAmp: 0.02,
+        phase: 1.2
+      });
+
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2 + 0.55; // offset between inner bracts
+        const bract = new THREE.Mesh(outerBractGeo, outerBractMat);
+        bract.castShadow = true;
+        bract.receiveShadow = true;
+        bract.userData.part = 'outerSepals';
+        const pivot = new THREE.Group();
+        pivot.rotation.y = angle;
+        bract.position.set(0, -0.085, 0.17);
+        bract.rotation.x = 0.20 + (i % 2) * 0.05;
+        pivot.add(bract);
+        flowerHead.add(pivot);
+        interactiveMeshes.push(bract);
+      }
+
+      // --- D. Swollen Green Receptacle Cup ---
+      const recepPoints = [
+        new THREE.Vector2(0.085, -0.26),
+        new THREE.Vector2(0.14, -0.18),
+        new THREE.Vector2(0.28, -0.09),
+        new THREE.Vector2(0.37, 0.01),
+        new THREE.Vector2(0.32, 0.09),
+        new THREE.Vector2(0.0, 0.12)
+      ];
+      const recepGeo = new THREE.LatheGeometry(recepPoints, 28);
+      const recepMat = new THREE.MeshStandardMaterial({
+        color: 0x5c8424,
+        map: stemTex,
+        roughness: 0.56,
+        metalness: 0.02
+      });
+      const receptacle = new THREE.Mesh(recepGeo, recepMat);
+      receptacle.castShadow = true;
+      receptacle.receiveShadow = true;
+      receptacle.userData.part = 'outerSepals';
+      flowerHead.add(receptacle);
+      interactiveMeshes.push(receptacle);
+
+      // --- E. Top Side Central Disc Florets (Fibonacci Phyllotaxis InstancedMesh) ---
+      const discGroup = new THREE.Group();
+      discGroup.position.set(0, 0.11, 0);
+      flowerHead.add(discGroup);
+
+      const discCushionGeo = new THREE.SphereGeometry(0.46, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52);
+      discCushionGeo.scale(1, 0.42, 1);
+      const discCushionMat = new THREE.MeshStandardMaterial({
+        color: 0xc95a04,
+        roughness: 0.78
+      });
+      const discCushion = new THREE.Mesh(discCushionGeo, discCushionMat);
+      discCushion.userData.part = 'disc';
+      discGroup.add(discCushion);
+      interactiveMeshes.push(discCushion);
+
+      // Tubular floret geometry + anther crown
+      const floretCount = 148;
+      const floretGeo = new THREE.CylinderGeometry(0.036, 0.018, 0.16, 5, 1);
+      floretGeo.translate(0, 0.08, 0);
+      const floretMat = new THREE.MeshStandardMaterial({
+        color: 0xffb11a,
+        roughness: 0.48,
+        emissive: 0x3a1400,
+        emissiveIntensity: 0.25
+      });
+      const floretInst = new THREE.InstancedMesh(floretGeo, floretMat, floretCount);
+      floretInst.castShadow = true;
+      floretInst.receiveShadow = true;
+      floretInst.userData.part = 'disc';
+
+      const antherGeo = new THREE.SphereGeometry(0.022, 6, 5);
+      const antherMat = new THREE.MeshStandardMaterial({ color: 0x7c2d00, roughness: 0.55 });
+      const antherInst = new THREE.InstancedMesh(antherGeo, antherMat, floretCount);
+
+      const dummy = new THREE.Object3D();
+      const tmpColor = new THREE.Color();
+      const goldenAngle = 2.399963229728653;
+
+      for (let i = 0; i < floretCount; i++) {
+        const t = i / floretCount;
+        const r = Math.sqrt(t) * 0.44;
+        const a = i * goldenAngle;
+        const x = Math.cos(a) * r;
+        const z = Math.sin(a) * r;
+        const domeY = Math.cos(r * 2.2) * 0.16;
+
+        dummy.position.set(x, domeY, z);
+        dummy.rotation.set((z / 0.5) * 0.42, a, -(x / 0.5) * 0.42);
+        const s = 0.75 + t * 0.55;
+        dummy.scale.set(s, 0.8 + t * 0.45, s);
+        dummy.updateMatrix();
+        floretInst.setMatrixAt(i, dummy.matrix);
+
+        // Rich amber-gold center transitioning to bright saffron outer florets
+        tmpColor.setHSL(0.095 + t * 0.025, 0.96, 0.44 + t * 0.12);
+        floretInst.setColorAt(i, tmpColor);
+
+        // Dark-amber stamen tip above mature florets
+        dummy.position.set(x * 1.06, domeY + 0.14 * (0.8 + t * 0.45), z * 1.06);
+        dummy.scale.setScalar(t > 0.22 ? 0.95 : 0.35);
+        dummy.updateMatrix();
+        antherInst.setMatrixAt(i, dummy.matrix);
+      }
+      floretInst.instanceMatrix.needsUpdate = true;
+      if (floretInst.instanceColor) floretInst.instanceColor.needsUpdate = true;
+      antherInst.instanceMatrix.needsUpdate = true;
+      discGroup.add(floretInst);
+      discGroup.add(antherInst);
+      interactiveMeshes.push(floretInst);
+
+      // --- F. Curved Green Stem (Peduncle) + Instanced Sunlit Trichomes ---
+      const stemCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.0, 0.06, 0.0),
+        new THREE.Vector3(-0.04, -0.95, 0.04),
+        new THREE.Vector3(-0.14, -2.35, 0.12),
+        new THREE.Vector3(-0.30, -4.2, 0.22),
+        new THREE.Vector3(-0.46, -6.5, 0.30)
+      ]);
+      const stemGeo = new THREE.TubeGeometry(stemCurve, 36, 0.088, 14, false);
+      const stemMat = new THREE.MeshStandardMaterial({
+        map: stemTex,
+        color: 0x9bd24a,
+        roughness: 0.46,
+        metalness: 0.02
+      });
+      const stemMesh = new THREE.Mesh(stemGeo, stemMat);
+      stemMesh.castShadow = true;
+      stemMesh.receiveShadow = true;
+      stemMesh.userData.part = 'stem';
+      flowerRoot.add(stemMesh);
+      interactiveMeshes.push(stemMesh);
+
+      // Fine whitish-translucent trichomes (pelugem) along upper stem catching rim light!
+      const trichomeMax = 420;
+      const hairGeo = new THREE.ConeGeometry(0.0055, 0.052, 4);
+      hairGeo.translate(0, 0.026, 0);
+      const hairMat = new THREE.MeshStandardMaterial({
+        color: 0xf4ffe0,
+        roughness: 0.35,
+        transparent: true,
+        opacity: 0.72,
+        emissive: 0xd9efad,
+        emissiveIntensity: 0.28
+      });
+      const trichomeInst = new THREE.InstancedMesh(hairGeo, hairMat, trichomeMax);
+      const upVec = new THREE.Vector3(0, 1, 0);
+      const tmpNormal = new THREE.Vector3();
+      const tmpQuat = new THREE.Quaternion();
+
+      for (let i = 0; i < trichomeMax; i++) {
+        const u = Math.pow(Math.random(), 1.35) * 0.62; // denser near receptacle & upper stem
+        const pt = stemCurve.getPointAt(u);
+        const angle = Math.random() * Math.PI * 2;
+        const r = 0.084;
+        const nx = Math.cos(angle);
+        const nz = Math.sin(angle);
+        dummy.position.set(pt.x + nx * r, pt.y, pt.z + nz * r);
+
+        tmpNormal.set(nx, 0.35 + Math.random() * 0.35, nz).normalize();
+        tmpQuat.setFromUnitVectors(upVec, tmpNormal);
+        dummy.quaternion.copy(tmpQuat);
+        const sc = 0.65 + Math.random() * 0.85;
+        dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix();
+        trichomeInst.setMatrixAt(i, dummy.matrix);
+      }
+      trichomeInst.instanceMatrix.needsUpdate = true;
+      flowerRoot.add(trichomeInst);
+
+      // --- G. Tiny Living Ant Perched Near Lower-Left Sepal (Exact Photo Easter Egg!) ---
+      const antGroup = new THREE.Group();
+      const antMat = new THREE.MeshStandardMaterial({
+        color: 0x6e3010,
+        roughness: 0.32,
+        metalness: 0.08,
+        emissive: 0x3b1402,
+        emissiveIntensity: 0.25
+      });
+      const antBodyParts = [
+        { pos: [0, 0, 0.055], scale: [0.022, 0.020, 0.028] },   // head
+        { pos: [0, 0.004, 0.015], scale: [0.017, 0.017, 0.032] }, // thorax
+        { pos: [0, 0.008, -0.042], scale: [0.028, 0.026, 0.042] } // gaster
+      ];
+      const segGeo = new THREE.SphereGeometry(1, 10, 8);
+      antBodyParts.forEach((p) => {
+        const m = new THREE.Mesh(segGeo, antMat);
+        m.position.set(p.pos[0], p.pos[1], p.pos[2]);
+        m.scale.set(p.scale[0], p.scale[1], p.scale[2]);
+        m.userData.part = 'ant';
+        antGroup.add(m);
+        interactiveMeshes.push(m);
+      });
+
+      // 6 delicate legs
+      const legGeo = new THREE.CylinderGeometry(0.003, 0.002, 0.075, 4);
+      const antLegs = [];
+      for (let side = -1; side <= 1; side += 2) {
+        for (let l = 0; l < 3; l++) {
+          const leg = new THREE.Mesh(legGeo, antMat);
+          leg.position.set(side * 0.028, -0.012, 0.025 - l * 0.022);
+          leg.rotation.z = side * 0.92;
+          leg.rotation.y = (1 - l) * 0.35 * side;
+          antGroup.add(leg);
+          antLegs.push({ mesh: leg, phase: l * 1.4 + side });
+        }
+      }
+
+      // Position ant on lower-left calyx rim just like the photograph
+      antGroup.position.set(-0.34, -0.08, 0.22);
+      antGroup.rotation.set(0.15, 1.35, -0.2);
+      flowerHead.add(antGroup);
+
+      /* =====================================================================
+         9. COMPANION GARDEN COSMOS BLOOMS & FLOATING POLLEN MOTES
+         ===================================================================== */
+      const companionFlowers = [];
+      function createCompanionFlower(pos, scale, rot) {
+        const g = new THREE.Group();
+        const cPetalGeo = createCosmosPetalGeometry(scale * 7.3);
+        const cPetalMat = new THREE.MeshStandardMaterial({
+          map: petalTex.map,
+          roughness: 0.58,
+          side: THREE.DoubleSide
+        });
+        enhanceWithBotanicalSSS(cPetalMat, {
+          sssColor: 0xff9d1a,
+          sssScale: 1.0,
+          windAmp: 0.16,
+          phase: pos.x * 1.5
+        });
+
+        for (let i = 0; i < 8; i++) {
+          const p = new THREE.Mesh(cPetalGeo, cPetalMat);
+          const pv = new THREE.Group();
+          pv.rotation.y = (i / 8) * Math.PI * 2;
+          p.position.set(0, (i % 2) * 0.03, 0.22);
+          pv.add(p);
+          g.add(pv);
+        }
+
+        const center = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 14, 10),
+          new THREE.MeshStandardMaterial({ color: 0xe68408, roughness: 0.7 })
+        );
+        center.scale.set(1, 0.35, 1);
+        g.add(center);
+
+        const cStem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.065, 0.075, 6.5, 8),
+          stemMat
+        );
+        cStem.position.y = -3.3;
+        g.add(cStem);
+
+        g.position.copy(pos);
+        g.scale.setScalar(scale);
+        g.rotation.set(rot.x, rot.y, rot.z);
+        scene.add(g);
+        companionFlowers.push({ group: g, baseRot: rot.clone(), phase: pos.x + pos.z });
+      }
+
+      // Upper-background orange cosmos echoing the soft blurred blossom at the top of the photo
+      createCompanionFlower(new THREE.Vector3(2.4, 5.2, -9.5), 0.72, new THREE.Euler(0.35, 0.4, -0.18));
+      createCompanionFlower(new THREE.Vector3(-4.8, -0.6, -7.2), 0.68, new THREE.Euler(-0.12, 0.8, 0.14));
+      createCompanionFlower(new THREE.Vector3(5.6, -1.2, -6.4), 0.62, new THREE.Euler(0.18, -0.6, -0.12));
+
+      // Floating sunlit pollen motes
+      const pollenMax = 140;
+      const pollenPos = new Float32Array(pollenMax * 3);
+      const pollenSeeds = new Float32Array(pollenMax);
+      for (let i = 0; i < pollenMax; i++) {
+        pollenPos[i * 3] = (Math.random() - 0.5) * 11;
+        pollenPos[i * 3 + 1] = (Math.random() - 0.4) * 7.5;
+        pollenPos[i * 3 + 2] = (Math.random() - 0.5) * 10;
+        pollenSeeds[i] = Math.random() * Math.PI * 2;
+      }
+      const pollenGeo = new THREE.BufferGeometry();
+      pollenGeo.setAttribute('position', new THREE.BufferAttribute(pollenPos, 3));
+
+      function createPollenSprite() {
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        g.addColorStop(0, 'rgba(255, 248, 205, 1)');
+        g.addColorStop(0.2, 'rgba(255, 214, 110, 0.75)');
+        g.addColorStop(0.5, 'rgba(255, 180, 60, 0.22)');
+        g.addColorStop(1, 'rgba(255, 165, 30, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      }
+
+      const pollenMat = new THREE.PointsMaterial({
+        map: createPollenSprite(),
+        size: 0.15,
+        transparent: true,
+        opacity: 0.68,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const pollenPoints = new THREE.Points(pollenGeo, pollenMat);
+      scene.add(pollenPoints);
+
+      /* =====================================================================
+         10. SMOOTH CUSTOM ORBIT CONTROLS (MOUSE + TOUCH + PRESET LERP)
+         ===================================================================== */
+      const orbit = {
+        target: CAMERA_PRESETS.macro.target.clone(),
+        desiredTarget: CAMERA_PRESETS.macro.target.clone(),
+        theta: CAMERA_PRESETS.macro.theta,
+        desiredTheta: CAMERA_PRESETS.macro.theta,
+        phi: CAMERA_PRESETS.macro.phi,
+        desiredPhi: CAMERA_PRESETS.macro.phi,
+        radius: CAMERA_PRESETS.macro.radius,
+        desiredRadius: CAMERA_PRESETS.macro.radius,
+        desiredFov: CAMERA_PRESETS.macro.fov,
+        isDragging: false,
+        pointerMoved: false,
+        lastX: 0,
+        lastY: 0,
+        pinchDist: 0
+      };
+
+      function updateCameraTransform(dt) {
+        const damp = 1 - Math.exp(-7.5 * dt);
+        orbit.theta += (orbit.desiredTheta - orbit.theta) * damp;
+        orbit.phi += (orbit.desiredPhi - orbit.phi) * damp;
+        orbit.radius += (orbit.desiredRadius - orbit.radius) * damp;
+        orbit.target.lerp(orbit.desiredTarget, damp);
+
+        if (Math.abs(camera.fov - orbit.desiredFov) > 0.05) {
+          camera.fov += (orbit.desiredFov - camera.fov) * damp;
+          camera.updateProjectionMatrix();
+        }
+
+        const sinPhi = Math.sin(orbit.phi);
+        camera.position.set(
+          orbit.target.x + orbit.radius * sinPhi * Math.sin(orbit.theta),
+          orbit.target.y + orbit.radius * Math.cos(orbit.phi),
+          orbit.target.z + orbit.radius * sinPhi * Math.cos(orbit.theta)
+        );
+        camera.lookAt(orbit.target);
+      }
+
+      // Initialize camera immediately at Hero Macro angle
+      updateCameraTransform(10);
+
+      function goToCameraPreset(key) {
+        const p = CAMERA_PRESETS[key];
+        if (!p) return;
+        state.activeCamera = key;
+        orbit.desiredTarget.copy(p.target);
+        orbit.desiredTheta = p.theta;
+        orbit.desiredPhi = p.phi;
+        orbit.desiredRadius = p.radius;
+        orbit.desiredFov = p.fov;
+
+        document.querySelectorAll('.cam-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.cam === key);
+        });
+      }
+
+      const domEl = renderer.domElement;
+      const activePointers = new Map();
+
+      domEl.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        domEl.setPointerCapture(e.pointerId);
+        if (activePointers.size === 1) {
+          orbit.isDragging = true;
+          orbit.pointerMoved = false;
+          orbit.lastX = e.clientX;
+          orbit.lastY = e.clientY;
+        } else if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          orbit.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+        fadeHint();
+      });
+
+      domEl.addEventListener('pointermove', (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          const delta = orbit.pinchDist - dist;
+          orbit.desiredRadius = THREE.MathUtils.clamp(orbit.desiredRadius + delta * 0.015, 2.2, 13.5);
+          orbit.pinchDist = dist;
+          orbit.pointerMoved = true;
+          return;
+        }
+
+        if (!orbit.isDragging) return;
+        const dx = e.clientX - orbit.lastX;
+        const dy = e.clientY - orbit.lastY;
+        if (Math.hypot(dx, dy) > 3) orbit.pointerMoved = true;
+        orbit.lastX = e.clientX;
+        orbit.lastY = e.clientY;
+
+        orbit.desiredTheta -= dx * 0.0065;
+        orbit.desiredPhi = THREE.MathUtils.clamp(orbit.desiredPhi - dy * 0.0065, 0.16, 2.65);
+      });
+
+      function onPointerUp(e) {
+        const wasSingleClick = activePointers.size === 1 && !orbit.pointerMoved;
+        activePointers.delete(e.pointerId);
+        if (activePointers.size === 0) orbit.isDragging = false;
+        if (wasSingleClick) handleFlowerClick(e.clientX, e.clientY);
+      }
+
+      domEl.addEventListener('pointerup', onPointerUp);
+      domEl.addEventListener('pointercancel', onPointerUp);
+
+      domEl.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        orbit.desiredRadius = THREE.MathUtils.clamp(orbit.desiredRadius + e.deltaY * 0.0038, 2.2, 13.5);
+        fadeHint();
+      }, { passive: false });
+
+      domEl.addEventListener('dblclick', () => goToCameraPreset('macro'));
+
+      /* =====================================================================
+         11. RAYCASTING & BOTANICAL INSPECTION PINS
+         ===================================================================== */
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      const bioCard = document.getElementById('botanical-card');
+      const bioTag = document.getElementById('bio-tag');
+      const bioTitle = document.getElementById('bio-title');
+      const bioDesc = document.getElementById('bio-desc');
+      const pinsLayer = document.getElementById('pins-layer');
+
+      function showBotanicalInfo(partKey) {
+        const info = BOTANICAL_INFO[partKey];
+        if (!info) return;
+        bioTag.textContent = info.tag;
+        bioTitle.textContent = info.title;
+        bioDesc.textContent = info.desc;
+        bioCard.classList.add('visible');
+      }
+
+      function handleFlowerClick(clientX, clientY) {
+        const rect = domEl.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(interactiveMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.part) {
+          showBotanicalInfo(hits[0].object.userData.part);
+        }
+      }
+
+      // 3D Botanical Hotspots (visible when Inspection Mode is toggled on)
+      const PIN_DEFS = [
+        { key: 'petals', label: '1', pos: new THREE.Vector3(0.0, 0.42, 1.55) },
+        { key: 'innerSepals', label: '2', pos: new THREE.Vector3(0.58, 0.25, 0.55) },
+        { key: 'outerSepals', label: '3', pos: new THREE.Vector3(0.18, 0.08, 0.48) },
+        { key: 'stem', label: '4', pos: new THREE.Vector3(-0.08, -1.15, 0.08) },
+        { key: 'disc', label: '5', pos: new THREE.Vector3(0.0, 0.58, 0.0) },
+        { key: 'ant', label: '6', pos: new THREE.Vector3(-0.34, 0.18, 0.22) }
+      ];
+
+      const pinElements = PIN_DEFS.map((def) => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'pin-dot';
+        el.textContent = def.label;
+        el.title = BOTANICAL_INFO[def.key].title;
+        el.style.display = 'none';
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          showBotanicalInfo(def.key);
+        });
+        pinsLayer.appendChild(el);
+        return { def, el };
+      });
+
+      const projVec = new THREE.Vector3();
+      function updateBotanicalPins() {
+        const show = state.inspectMode && !state.hudHidden;
+        for (let i = 0; i < pinElements.length; i++) {
+          const { def, el } = pinElements[i];
+          if (!show) {
+            el.style.display = 'none';
+            continue;
+          }
+          projVec.copy(def.pos);
+          flowerRoot.localToWorld(projVec);
+          projVec.project(camera);
+          if (projVec.z > 1.0) {
+            el.style.display = 'none';
+            continue;
+          }
+          const x = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+          const y = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+          el.style.display = 'flex';
+          el.style.left = x + 'px';
+          el.style.top = y + 'px';
+        }
+      }
+
+      /* =====================================================================
+         12. SPATIAL GARDEN AMBIENT AUDIO (WEB AUDIO API)
+         ===================================================================== */
+      let audioCtx = null;
+      let audioMaster = null;
+      let windFilter = null;
+      let birdTimer = null;
+
+      function initGardenAudio() {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return;
+        audioCtx = new AudioCtor();
+        audioMaster = audioCtx.createGain();
+        audioMaster.gain.value = 0.0001;
+        audioMaster.connect(audioCtx.destination);
+
+        // Soft breeze (filtered pink-ish noise)
+        const bufferSize = audioCtx.sampleRate * 3;
+        const noiseBuf = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        let b0 = 0, b1 = 0, b2 = 0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99765 * b0 + white * 0.099046;
+          b1 = 0.96300 * b1 + white * 0.2965164;
+          b2 = 0.57000 * b2 + white * 1.0526913;
+          data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.05;
+        }
+
+        const noiseSrc = audioCtx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+        noiseSrc.loop = true;
+
+        windFilter = audioCtx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 320;
+        windFilter.Q.value = 0.9;
+
+        const windGain = audioCtx.createGain();
+        windGain.gain.value = 0.45;
+
+        noiseSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(audioMaster);
+        noiseSrc.start();
+
+        // Occasional distant soft bird chirp
+        function scheduleChirp() {
+          if (!state.audioEnabled || !audioCtx) return;
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'sine';
+          const baseFreq = 2400 + Math.random() * 900;
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.28, now + 0.09);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.92, now + 0.22);
+
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(0.018, now + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+
+          osc.connect(g);
+          g.connect(audioMaster);
+          osc.start(now);
+          osc.stop(now + 0.28);
+
+          birdTimer = setTimeout(scheduleChirp, 4200 + Math.random() * 6500);
+        }
+
+        birdTimer = setTimeout(scheduleChirp, 1800);
+      }
+
+      function toggleAudio() {
+        state.audioEnabled = !state.audioEnabled;
+        const btn = document.getElementById('btn-audio');
+        btn.classList.toggle('active', state.audioEnabled);
+        document.getElementById('icon-audio-off').style.display = state.audioEnabled ? 'none' : 'block';
+        document.getElementById('icon-audio-on').style.display = state.audioEnabled ? 'block' : 'none';
+
+        if (state.audioEnabled) {
+          if (!audioCtx) initGardenAudio();
+          if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+          if (audioMaster && audioCtx) {
+            audioMaster.gain.cancelScheduledValues(audioCtx.currentTime);
+            audioMaster.gain.linearRampToValueAtTime(0.65, audioCtx.currentTime + 0.8);
+          }
+        } else {
+          if (birdTimer) clearTimeout(birdTimer);
+          if (audioMaster && audioCtx) {
+            audioMaster.gain.cancelScheduledValues(audioCtx.currentTime);
+            audioMaster.gain.linearRampToValueAtTime(0.0001, audioCtx.currentTime + 0.4);
+          }
+        }
+      }
+
+      /* =====================================================================
+         13. LIGHTING, QUALITY & UI BINDINGS
+         ===================================================================== */
+      function updateSunPosition() {
+        const elevRad = THREE.MathUtils.degToRad(state.sunElevation);
+        const azimRad = THREE.MathUtils.degToRad(state.sunAzimuth);
+        const r = 10;
+        const x = r * Math.cos(elevRad) * Math.sin(azimRad);
+        const y = r * Math.sin(elevRad);
+        const z = -r * Math.cos(elevRad) * Math.cos(azimRad);
+        sunLight.position.set(x, y, z);
+        sharedUniforms.uSunDir.value.set(x, y, z).normalize();
+      }
+
+      function applyLightPreset(key) {
+        const p = LIGHT_PRESETS[key];
+        if (!p) return;
+        state.lightPreset = key;
+        state.sunElevation = p.elev;
+        state.sunAzimuth = p.azim;
+        state.exposure = p.exp;
+        state.sssIntensity = p.sss;
+
+        sunLight.color.setHex(p.sunColor);
+        sunLight.intensity = p.sunInt;
+        hemiLight.color.setHex(p.hemiSky);
+        hemiLight.groundColor.setHex(p.hemiGround);
+        hemiLight.intensity = p.hemiInt;
+        bounceLight.color.setHex(p.fillColor);
+        bounceLight.intensity = p.fillInt;
+
+        skyUniforms.uTopColor.value.copy(p.skyTop);
+        skyUniforms.uMidColor.value.copy(p.skyMid);
+        skyUniforms.uBotColor.value.copy(p.skyBot);
+        skyUniforms.uSunColor.value.copy(p.sunGlow);
+        sharedUniforms.uSunColor.value.copy(p.sunGlow);
+        sharedUniforms.uSSSIntensity.value = state.sssIntensity;
+        renderer.toneMappingExposure = state.exposure;
+
+        document.getElementById('sl-elev').value = state.sunElevation;
+        document.getElementById('val-elev').textContent = state.sunElevation + '°';
+        document.getElementById('sl-azim').value = state.sunAzimuth;
+        document.getElementById('val-azim').textContent = state.sunAzimuth + '°';
+        document.getElementById('sl-sss').value = Math.round(state.sssIntensity * 100);
+        document.getElementById('val-sss').textContent = Math.round(state.sssIntensity * 100) + '%';
+        document.getElementById('sl-exp').value = state.exposure;
+        document.getElementById('val-exp').textContent = state.exposure.toFixed(2);
+
+        document.querySelectorAll('[data-light]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.light === key);
+        });
+        updateSunPosition();
+      }
+
+      function applyQuality(profile) {
+        state.quality = profile;
+        const dpr = window.devicePixelRatio || 1;
+        if (profile === 'high') {
+          renderer.setPixelRatio(Math.min(dpr, 2));
+          sunLight.castShadow = true;
+          trichomeInst.count = trichomeMax;
+          pollenGeo.setDrawRange(0, pollenMax);
+        } else if (profile === 'balanced') {
+          renderer.setPixelRatio(Math.min(dpr, 1.5));
+          sunLight.castShadow = true;
+          trichomeInst.count = Math.floor(trichomeMax * 0.6);
+          pollenGeo.setDrawRange(0, Math.floor(pollenMax * 0.65));
+        } else {
+          renderer.setPixelRatio(1);
+          sunLight.castShadow = false;
+          trichomeInst.count = Math.floor(trichomeMax * 0.25);
+          pollenGeo.setDrawRange(0, Math.floor(pollenMax * 0.35));
+        }
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.querySelectorAll('[data-quality]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.quality === profile);
+        });
+      }
+
+      let hintFaded = false;
+      function fadeHint() {
+        if (hintFaded) return;
+        hintFaded = true;
+        document.getElementById('hint-pill').classList.add('fade-out');
+      }
+      setTimeout(fadeHint, 6500);
+
+      // Wire UI Events
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        btn.addEventListener('click', () => goToCameraPreset(btn.dataset.cam));
+      });
+
+      document.querySelectorAll('[data-light]').forEach((btn) => {
+        btn.addEventListener('click', () => applyLightPreset(btn.dataset.light));
+      });
+
+      document.querySelectorAll('[data-quality]').forEach((btn) => {
+        btn.addEventListener('click', () => applyQuality(btn.dataset.quality));
+      });
+
+      document.getElementById('sl-elev').addEventListener('input', (e) => {
+        state.sunElevation = Number(e.target.value);
+        document.getElementById('val-elev').textContent = state.sunElevation + '°';
+        updateSunPosition();
+      });
+
+      document.getElementById('sl-azim').addEventListener('input', (e) => {
+        state.sunAzimuth = Number(e.target.value);
+        document.getElementById('val-azim').textContent = state.sunAzimuth + '°';
+        updateSunPosition();
+      });
+
+      document.getElementById('sl-sss').addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        state.sssIntensity = pct / 100;
+        sharedUniforms.uSSSIntensity.value = state.sssIntensity;
+        document.getElementById('val-sss').textContent = pct + '%';
+      });
+
+      document.getElementById('sl-wind').addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        state.windStrength = pct / 100;
+        sharedUniforms.uWind.value = state.windStrength;
+        document.getElementById('val-wind').textContent = pct + '%';
+      });
+
+      document.getElementById('sl-exp').addEventListener('input', (e) => {
+        state.exposure = Number(e.target.value);
+        renderer.toneMappingExposure = state.exposure;
+        document.getElementById('val-exp').textContent = state.exposure.toFixed(2);
+      });
+
+      document.getElementById('btn-studio').addEventListener('click', () => {
+        const panel = document.getElementById('studio-panel');
+        const btn = document.getElementById('btn-studio');
+        const isClosed = panel.classList.toggle('collapsed');
+        btn.classList.toggle('active', !isClosed);
+      });
+
+      document.getElementById('btn-inspect').addEventListener('click', () => {
+        state.inspectMode = !state.inspectMode;
+        document.getElementById('btn-inspect').classList.toggle('active', state.inspectMode);
+        if (state.inspectMode) {
+          showBotanicalInfo('petals');
+        } else {
+          bioCard.classList.remove('visible');
+        }
+      });
+
+      document.getElementById('bio-close').addEventListener('click', () => {
+        bioCard.classList.remove('visible');
+      });
+
+      document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        goToCameraPreset('macro');
+      });
+
+      function toggleHUD() {
+        state.hudHidden = !state.hudHidden;
+        document.getElementById('hud').classList.toggle('hud-hidden', state.hudHidden);
+      }
+
+      document.getElementById('btn-hud-toggle').addEventListener('click', toggleHUD);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'h' || e.key === 'H') toggleHUD();
+        if (e.key === '1') goToCameraPreset('macro');
+        if (e.key === '2') goToCameraPreset('top');
+        if (e.key === '3') goToCameraPreset('rim');
+        if (e.key === '4') goToCameraPreset('garden');
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      /* =====================================================================
+         14. ANIMATION LOOP & RESOURCE CLEANUP
+         ===================================================================== */
+      updateSunPosition();
+
+      const statFps = document.getElementById('stat-fps');
+      const statCalls = document.getElementById('stat-calls');
+      let lastTime = performance.now();
+      let fpsFrames = 0;
+      let fpsAccum = 0;
+      let rafId = null;
+
+      function animate(now) {
+        rafId = requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+        const t = now * 0.001;
+
+        sharedUniforms.uTime.value = t;
+
+        // Gentle wind sway on whole flower stem & head
+        const w = state.windStrength;
+        flowerRoot.rotation.z = Math.sin(t * 0.95) * 0.042 * w + Math.sin(t * 2.1) * 0.012 * w;
+        flowerRoot.rotation.x = Math.cos(t * 0.78) * 0.032 * w;
+
+        // Subtle companion flower sway
+        for (let i = 0; i < companionFlowers.length; i++) {
+          const cf = companionFlowers[i];
+          cf.group.rotation.z = cf.baseRot.z + Math.sin(t * 0.85 + cf.phase) * 0.055 * w;
+          cf.group.rotation.x = cf.baseRot.x + Math.cos(t * 0.72 + cf.phase) * 0.038 * w;
+        }
+
+        // Subtle ant life-like micro-motion along calyx rim
+        const antWalk = Math.sin(t * 0.45) * 0.025;
+        antGroup.position.x = -0.34 + antWalk;
+        antGroup.rotation.y = 1.35 + Math.cos(t * 0.9) * 0.08;
+        for (let i = 0; i < antLegs.length; i++) {
+          const al = antLegs[i];
+          al.mesh.rotation.x = Math.sin(t * 6.5 + al.phase) * 0.12;
+        }
+
+        // Drifting golden pollen motes
+        const pAttr = pollenGeo.attributes.position;
+        for (let i = 0; i < pollenMax; i++) {
+          const idx = i * 3;
+          const seed = pollenSeeds[i];
+          pAttr.array[idx] += (Math.sin(t * 0.4 + seed) * 0.002 + w * 0.003);
+          pAttr.array[idx + 1] += Math.cos(t * 0.55 + seed) * 0.0018;
+          if (pAttr.array[idx] > 5.5) pAttr.array[idx] = -5.5;
+        }
+        pAttr.needsUpdate = true;
+
+        // Modulate Web Audio wind filter slightly with breeze strength
+        if (windFilter && audioCtx && state.audioEnabled) {
+          const targetFreq = 220 + w * 420 + Math.sin(t * 0.6) * 60;
+          windFilter.frequency.setTargetAtTime(targetFreq, audioCtx.currentTime, 0.2);
+        }
+
+        updateCameraTransform(dt);
+        renderer.render(scene, camera);
+        updateBotanicalPins();
+
+        // FPS & draw call telemetry
+        fpsFrames++;
+        fpsAccum += dt;
+        if (fpsAccum >= 0.5) {
+          statFps.textContent = String(Math.round(fpsFrames / fpsAccum));
+          statCalls.textContent = String(renderer.info.render.calls);
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+      }
+
+      // Hide loader cleanly after first rendered frame
+      renderer.render(scene, camera);
+      requestAnimationFrame(() => {
+        document.getElementById('loader').classList.add('hidden');
+        animate(performance.now());
+      });
+
+      // Clean GPU resource disposal on page unload
+      window.addEventListener('beforeunload', () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        if (birdTimer) clearTimeout(birdTimer);
+        scene.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+            else obj.material.dispose();
+          }
+        });
+        renderer.dispose();
+      });
+    })();
+  </script>
+</body>
+</html>

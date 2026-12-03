@@ -1,0 +1,131 @@
+{
+  "browser": "158.0.8127.89",
+  "studies": [
+    {
+      "id": "lago",
+      "ready_ms": 4046,
+      "elapsed_ms": 4117,
+      "errors": []
+    },
+    {
+      "id": "estufa",
+      "ready_ms": 5300,
+      "elapsed_ms": 5333,
+      "errors": []
+    },
+    {
+      "id": "ipe-rosa",
+      "ready_ms": 1955,
+      "elapsed_ms": 2017,
+      "errors": []
+    },
+    {
+      "id": "tronco-musgo",
+      "ready_ms": 7993,
+      "elapsed_ms": 9147,
+      "errors": []
+    },
+    {
+      "id": "cartografia-casca",
+      "ready_ms": 3358,
+      "elapsed_ms": 3368,
+      "errors": []
+    },
+    {
+      "id": "galho-seco",
+      "ready_ms": 5880,
+      "elapsed_ms": 5890,
+      "errors": []
+    },
+    {
+      "id": "pinha",
+      "ready_ms": 3674,
+      "elapsed_ms": 3691,
+      "errors": []
+    },
+    {
+      "id": "bougainvillea",
+      "ready_ms": 5735,
+      "elapsed_ms": 5744,
+      "errors": []
+    },
+    {
+      "id": "hibiscus",
+      "ready_ms": 2415,
+      "elapsed_ms": 2422,
+      "errors": []
+    },
+    {
+      "id": "ixora",
+      "ready_ms": 1072,
+      "elapsed_ms": 1087,
+      "errors": []
+    },
+    {
+      "id": "folhagem-reticulada",
+      "ready_ms": 5619,
+      "elapsed_ms": 5645,
+      "errors": []
+    },
+    {
+      "id": "coleus",
+      "ready_ms": 2712,
+      "elapsed_ms": 2732,
+      "errors": []
+    },
+    {
+      "id": "suculenta",
+      "ready_ms": 1440,
+      "elapsed_ms": 1451,
+      "errors": []
+    },
+    {
+      "id": "materiais-naturais",
+      "ready_ms": 3422,
+      "elapsed_ms": 4239,
+      "errors": []
+    },
+    {
+      "id": "orquidea",
+      "ready_ms": 6121,
+      "elapsed_ms": 6129,
+      "errors": []
+    },
+    {
+      "id": "cosmos",
+      "ready_ms": 2230,
+      "elapsed_ms": 2243,
+      "errors": []
+    },
+    {
+      "id": "flor-rosa",
+      "ready_ms": 1968,
+      "elapsed_ms": 5466,
+      "errors": []
+    },
+    {
+      "id": "folha-contraluz",
+      "ready_ms": 1687,
+      "elapsed_ms": 1695,
+      "errors": []
+    },
+    {
+      "id": "folha-atlas",
+      "ready_ms": 1919,
+      "elapsed_ms": 1960,
+      "errors": []
+    },
+    {
+      "id": "cogumelo",
+      "ready_ms": 3348,
+      "elapsed_ms": 3359,
+      "errors": []
+    },
+    {
+      "id": "orvalho",
+      "ready_ms": 8625,
+      "elapsed_ms": 8658,
+      "errors": []
+    }
+  ]
+}

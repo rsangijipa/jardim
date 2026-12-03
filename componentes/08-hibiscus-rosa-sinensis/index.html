@@ -1,0 +1,3208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Hibiscus Rosa-Sinensis — Macro Botânico</title>
+  <meta name="description" content="Explore o hibisco amarelo pelo estame, pela garganta carmesim e pelo cálice. Compare a cena com a fotografia original e observe a flor reagir à brisa.">
+  <link rel="icon" href="data:,">
+  <script src="../../../Sistema/shared/sangi-bridge.js"></script>
+  <script src="../../../Sistema/shared/vendor/three-r128.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f110c;
+      --panel-bg: rgba(18, 20, 15, 0.72);
+      --panel-border: rgba(232, 200, 96, 0.22);
+      --accent: #e5b83b;
+      --accent-soft: rgba(229, 184, 59, 0.16);
+      --crimson: #a81c22;
+      --text: #f3efe4;
+      --text-muted: #b7b19e;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      touch-action: none;
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    #webgl-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #webgl-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle cinematic vignette overlay */
+    #vignette-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 58%, rgba(8, 10, 6, 0.42) 100%);
+      transition: opacity 0.4s ease;
+      z-index: 2;
+    }
+
+    /* Reference Split Comparison Layer */
+    #compare-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #compare-layer.active {
+      display: flex;
+    }
+
+    #compare-clip {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      clip-path: inset(0 50% 0 0);
+      background: rgba(10, 12, 8, 0.92);
+    }
+
+    #compare-img {
+      height: 100%;
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      opacity: 0.96;
+    }
+
+    #compare-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 14px rgba(229, 184, 59, 0.8);
+      pointer-events: auto;
+      cursor: ew-resize;
+    }
+
+    #compare-handle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(18, 20, 15, 0.88);
+      border: 2px solid var(--accent);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+    }
+
+    .compare-badge {
+      position: absolute;
+      top: calc(70px + var(--safe-top));
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: rgba(15, 17, 12, 0.78);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+    }
+    .compare-badge.left { left: calc(16px + var(--safe-left)); }
+    .compare-badge.right { right: calc(16px + var(--safe-right)); }
+
+    /* Loading Screen */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: radial-gradient(circle at 50% 45%, #231b0e 0%, #0d0f0a 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+
+    #loading-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loader-ring {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(229, 184, 59, 0.18);
+      border-top-color: var(--accent);
+      border-right-color: var(--crimson);
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .loader-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .loader-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* HUD & UI Layer */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+
+    body.contemplation-mode #ui-layer .hud-hideable {
+      opacity: 0;
+      pointer-events: none !important;
+      transform: translateY(-6px);
+    }
+
+    /* Top Bar */
+    .top-bar {
+      position: absolute;
+      top: calc(14px + var(--safe-top));
+      left: calc(14px + var(--safe-left));
+      right: calc(14px + var(--safe-right));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .brand-chip {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 9px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f2cf57, #a81c22);
+      box-shadow: 0 0 10px rgba(229, 184, 59, 0.65);
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text);
+      line-height: 1.2;
+    }
+
+    .brand-text p {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.2;
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      height: 38px;
+      min-width: 38px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    .icon-btn:hover {
+      border-color: rgba(229, 184, 59, 0.55);
+      background: rgba(34, 36, 26, 0.85);
+    }
+
+    .icon-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    /* Exit Contemplation Floating Pill */
+    #exit-contemplation {
+      position: fixed;
+      bottom: calc(18px + var(--safe-bottom));
+      right: calc(18px + var(--safe-right));
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    body.contemplation-mode #exit-contemplation {
+      opacity: 0.78;
+      pointer-events: auto;
+    }
+
+    body.contemplation-mode #exit-contemplation:hover {
+      opacity: 1;
+    }
+
+    /* Bottom Camera & Quick Bar */
+    .bottom-dock {
+      position: absolute;
+      bottom: calc(16px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      scrollbar-width: none;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .bottom-dock::-webkit-scrollbar { display: none; }
+
+    .dock-btn {
+      white-space: nowrap;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .dock-btn:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .dock-btn.active {
+      color: #16140c;
+      background: var(--accent);
+      font-weight: 600;
+    }
+
+    .dock-sep {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    /* Collapsible Settings Drawer */
+    #settings-drawer {
+      position: absolute;
+      top: var(--settings-top, calc(64px + var(--safe-top)));
+      right: calc(14px + var(--safe-right));
+      width: min(310px, calc(100vw - 28px));
+      max-height: calc(100dvh - var(--settings-top, 64px) - 22px - var(--safe-bottom));
+      overflow-y: auto;
+      pointer-events: auto;
+      background: rgba(16, 18, 13, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 15;
+    }
+
+    #settings-drawer.open {
+      display: flex;
+    }
+
+    .drawer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .drawer-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .segmented.cols-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 6px 4px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--accent);
+      color: #16140c;
+      font-weight: 600;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 5px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text);
+      padding: 4px 0;
+    }
+
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      transition: background 0.2s ease;
+    }
+
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text);
+      transition: transform 0.2s ease;
+    }
+
+    .switch.on {
+      background: var(--accent);
+    }
+
+    .switch.on::after {
+      transform: translateX(16px);
+      background: #16140c;
+    }
+
+    .perf-readout {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 10px;
+      padding: 8px;
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .perf-val {
+      font-weight: 600;
+      color: var(--accent);
+      font-size: 13px;
+    }
+
+    /* Interactive Anatomical Tooltip */
+    #anatomy-tooltip {
+      position: fixed;
+      bottom: calc(74px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      z-index: 12;
+      pointer-events: none;
+      background: rgba(16, 18, 13, 0.86);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 8px 14px;
+      max-width: min(360px, calc(100vw - 32px));
+      text-align: center;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #anatomy-tooltip.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #anatomy-tooltip strong {
+      display: block;
+      font-size: 12px;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+
+    #anatomy-tooltip span {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* Help Modal */
+    #help-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(8, 10, 6, 0.65);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #help-modal.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(440px, 100%);
+      background: rgba(20, 22, 16, 0.96);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .modal-head h2 {
+      font-size: 15px;
+      color: var(--accent);
+    }
+
+    .modal-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .modal-list b {
+      color: var(--text);
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      top: calc(68px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 40;
+      background: rgba(22, 24, 18, 0.92);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 640px) {
+      .brand-text p { display: none; }
+      .icon-btn .btn-label { display: none; }
+      .icon-btn { padding: 0 10px; }
+    }
+    @media (max-width: 700px) {
+      #camera-dock {
+        width: calc(100% - 16px);
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: 500px;
+        gap: 4px;
+      }
+      #camera-dock .dock-btn { min-height: 44px; padding: 4px; white-space: normal; }
+      #camera-dock .dock-sep { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+  </style>
+<link rel="stylesheet" href="../_kit/s3d-kit.css" />
+<script src="../_kit/s3d-kit.js"></script>
+</head>
+<body>
+  <div id="viewport">
+    <canvas id="webgl-canvas" aria-label="Reconstrução 3D interativa de um hibisco amarelo"></canvas>
+  </div>
+
+  <div id="vignette-overlay"></div>
+
+  <!-- Split Comparison Overlay with Reference Photo -->
+  <div id="compare-layer" aria-hidden="true">
+    <div id="compare-clip">
+      <img id="compare-img" src="referencia.jpg" alt="Imagem de referência original" />
+    </div>
+    <div id="compare-divider" title="Arraste para comparar">
+      <div id="compare-handle">⇄</div>
+    </div>
+    <div class="compare-badge left">Referência 2D</div>
+    <div class="compare-badge right">Reconstrução 3D</div>
+  </div>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen">
+    <div class="loader-ring"></div>
+    <div class="loader-title">Hibiscus rosa-sinensis 3D</div>
+    <div class="loader-sub" id="loader-status">Gerando geometria botânica e texturas PBR...</div>
+  </div>
+
+  <!-- Main HUD -->
+  <div id="ui-layer">
+    <div class="top-bar hud-hideable">
+      <div class="brand-chip">
+        <div class="brand-dot"></div>
+        <div class="brand-text">
+          <h1>Hibiscus rosa-sinensis</h1>
+          <p>Reconstrução 3D PBR • Botânica Macro</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="btn-reset-cam" title="Restaurar enquadramento da foto (R)">
+          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span class="btn-label">Enquadramento</span>
+        </button>
+        <button class="icon-btn" id="btn-compare" title="Comparar com a foto original (C)">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          <span class="btn-label">Comparar</span>
+        </button>
+        <button class="icon-btn" id="btn-audio" title="Áudio ambiente de jardim (M)">
+          <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+          <span class="btn-label">Áudio</span>
+        </button>
+        <button class="icon-btn" id="btn-capture" title="Capturar imagem PNG (P)">
+          <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-contemplate" title="Modo contemplação sem interface (H)">
+          <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-fullscreen" title="Tela cheia (F)">
+          <svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-settings" title="Configurações gráficas e luz">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-help" title="Controles e ajuda">?</button>
+      </div>
+    </div>
+
+    <!-- Settings Drawer -->
+    <div id="settings-drawer" class="hud-hideable">
+      <div class="drawer-section">
+        <div class="drawer-label">
+          <span>Qualidade Gráfica</span>
+          <span id="quality-active-tag">Auto (Alto)</span>
+        </div>
+        <div class="segmented" id="quality-group">
+          <button class="seg-btn active" data-q="auto">Auto</button>
+          <button class="seg-btn" data-q="low">Baixo</button>
+          <button class="seg-btn" data-q="medium">Médio</button>
+          <button class="seg-btn" data-q="high">Alto</button>
+          <button class="seg-btn" data-q="ultra">Ultra</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label"><span>Iluminação Natural</span></div>
+        <div class="segmented cols-3" id="lighting-group">
+          <button class="seg-btn active" data-light="reference">Original</button>
+          <button class="seg-btn" data-light="golden">Sol Dourado</button>
+          <button class="seg-btn" data-light="studio">Macro Estúdio</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Exposição</span><span id="val-exposure">1.08</span></div>
+          <input type="range" id="slider-exposure" min="0.7" max="1.5" step="0.02" value="1.08" />
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label"><span>Física & Ambiente</span></div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Brisa Orgânica</span><span id="val-wind">45%</span></div>
+          <input type="range" id="slider-wind" min="0" max="1.6" step="0.05" value="0.45" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span>Volume Ambiente</span><span id="val-vol">35%</span></div>
+          <input type="range" id="slider-vol" min="0" max="1" step="0.05" value="0.35" />
+        </div>
+        <div class="toggle-row">
+          <span>Partículas de Pólen</span>
+          <button class="switch on" id="toggle-particles" aria-pressed="true"></button>
+        </div>
+        <div class="toggle-row">
+          <span>Rotação Contemplativa</span>
+          <button class="switch" id="toggle-autorotate" aria-pressed="false"></button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-label"><span>Telemetria em Tempo Real</span></div>
+        <div class="perf-readout">
+          <div><div class="perf-val" id="perf-fps">--</div><div>FPS</div></div>
+          <div><div class="perf-val" id="perf-calls">--</div><div>Draw Calls</div></div>
+          <div><div class="perf-val" id="perf-tris">--</div><div>Triângulos</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Anatomical Inspection Tooltip -->
+    <div id="anatomy-tooltip" role="status">
+      <strong id="tooltip-title"></strong>
+      <span id="tooltip-desc"></span>
+    </div>
+
+    <!-- Bottom Camera Presets Dock -->
+    <div class="bottom-dock hud-hideable" id="camera-dock">
+      <button class="dock-btn active" data-cam="reference">Foto Original</button>
+      <button class="dock-btn" data-cam="stamen">Macro Estames</button>
+      <button class="dock-btn" data-cam="throat">Garganta Carmesim</button>
+      <button class="dock-btn" data-cam="side">Perfil 3D</button>
+      <button class="dock-btn" data-cam="rear">Cálice (Inferido)</button>
+      <div class="dock-sep"></div>
+      <button class="dock-btn" id="btn-gust" title="Aplicar brisa na flor (Espaço)">Soprar Brisa</button>
+      <div class="dock-sep"></div>
+      <label class="dock-btn" for="slider-stage" style="gap:8px;display:inline-flex;align-items:center">Abertura <input type="range" id="slider-stage" min="0" max="100" value="100" style="width:110px" aria-label="Estágio de abertura da flor" /></label>
+      <button class="dock-btn" id="btn-pollinate" title="Ilustração de polinização">Polinização</button>
+    </div>
+  </div>
+
+  <!-- Floating Exit Contemplation Button -->
+  <button class="icon-btn" id="exit-contemplation" title="Mostrar interface (H)">
+    <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span>Mostrar Interface</span>
+  </button>
+
+  <!-- Help Modal -->
+  <div id="help-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Controles & Exploração 3D</h2>
+        <button class="icon-btn" id="btn-close-help" style="height:30px;min-width:30px;padding:0 8px;">✕</button>
+      </div>
+      <ul class="modal-list">
+        <li><b>Orbitar 360°:</b> Arraste com botão esquerdo (ou 1 dedo no celular).</li>
+        <li><b>Zoom Macro:</b> Roda do mouse (ou pinça com 2 dedos).</li>
+        <li><b>Deslocar (Pan):</b> Botão direito ou Shift + arrastar (ou 2 dedos).</li>
+        <li><b>Tocar / Inspecionar:</b> Clique ou toque em pétalas, estames, garganta ou folhas para interagir fisicamente e ver a anatomia botânica.</li>
+        <li><b>Atalhos:</b> <b>R</b> restaura o enquadramento original, <b>C</b> ativa comparação 2D/3D, <b>H</b> modo contemplação, <b>Espaço</b> sopra brisa, <b>M</b> áudio, <b>F</b> tela cheia.</li>
+        <li><a href="./versao-anterior.html" style="color:var(--accent)">Abrir a versão anterior</a></li>
+        <li><b>Regiões Inferidas:</b> Cálice verde, epicálice, pedúnculo lenhoso e folhagem posterior foram reconstruídos por inferência botânica para continuidade espacial 360°.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      if (typeof THREE === 'undefined') {
+        document.getElementById('loader-status').textContent = 'Erro: Three.js não pôde ser carregado (verifique a conexão).';
+        return;
+      }
+
+      /* =========================================================================
+       * UTILITY MATH & NOISE (Deterministic seeded procedural noise)
+       * ========================================================================= */
+      const MathUtil = {
+        clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
+        lerp: (a, b, t) => a + (b - a) * t,
+        smoothstep: (e0, e1, x) => {
+          const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+          return t * t * (3 - 2 * t);
+        },
+        hash2: (x, y) => {
+          const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+          return h - Math.floor(h);
+        },
+        noise2: (x, y) => {
+          const ix = Math.floor(x), iy = Math.floor(y);
+          const fx = x - ix, fy = y - iy;
+          const ux = fx * fx * (3 - 2 * fx);
+          const uy = fy * fy * (3 - 2 * fy);
+          const a = MathUtil.hash2(ix, iy);
+          const b = MathUtil.hash2(ix + 1, iy);
+          const c = MathUtil.hash2(ix, iy + 1);
+          const d = MathUtil.hash2(ix + 1, iy + 1);
+          return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+        },
+        fbm: (x, y, octaves = 4) => {
+          let v = 0, amp = 0.5, freq = 1;
+          for (let i = 0; i < octaves; i++) {
+            v += amp * MathUtil.noise2(x * freq, y * freq);
+            freq *= 2.04;
+            amp *= 0.5;
+          }
+          return v;
+        },
+        seededRandom: (seed) => {
+          let s = seed % 2147483647;
+          if (s <= 0) s += 2147483646;
+          return () => {
+            s = (s * 16807) % 2147483647;
+            return (s - 1) / 2147483646;
+          };
+        }
+      };
+
+      /* =========================================================================
+       * 1. TEXTURE GENERATOR (Procedural High-Res PBR Maps via CanvasTexture)
+       * ========================================================================= */
+      const TextureGenerator = {
+        cache: new Map(),
+
+        createPetalMaps(size = 512, hasBlemish = false) {
+          const key = `petal_${size}_${hasBlemish}`;
+          if (this.cache.has(key)) return this.cache.get(key);
+          if (hasBlemish) {
+            const base = this.createPetalMaps(size, false);
+            const c = document.createElement('canvas');
+            c.width = c.height = size;
+            const ctx = c.getContext('2d');
+            ctx.drawImage(base.map.image, 0, 0);
+            ctx.save();
+            ctx.translate(size * 0.64, size * 0.20);
+            ctx.rotate(-0.22);
+            const g = ctx.createRadialGradient(0, 0, size * 0.004, 0, 0, size * 0.022);
+            g.addColorStop(0, 'rgba(34, 28, 6, 0.94)');
+            g.addColorStop(0.65, 'rgba(42, 34, 8, 0.85)');
+            g.addColorStop(1, 'rgba(42, 34, 8, 0.0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, size * 0.022, size * 0.014, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            const bMap = new THREE.CanvasTexture(c);
+            bMap.encoding = THREE.sRGBEncoding;
+            bMap.anisotropy = 4;
+            const bBundle = { map: bMap, bumpMap: base.bumpMap, roughnessMap: base.roughnessMap };
+            this.cache.set(key, bBundle);
+            return bBundle;
+          }
+
+          const albedoCanvas = document.createElement('canvas');
+          const bumpCanvas = document.createElement('canvas');
+          const roughCanvas = document.createElement('canvas');
+          albedoCanvas.width = bumpCanvas.width = roughCanvas.width = size;
+          albedoCanvas.height = bumpCanvas.height = roughCanvas.height = size;
+
+          const aCtx = albedoCanvas.getContext('2d');
+          const bCtx = bumpCanvas.getContext('2d');
+          const rCtx = roughCanvas.getContext('2d');
+
+          const aImg = aCtx.createImageData(size, size);
+          const bImg = bCtx.createImageData(size, size);
+          const rImg = rCtx.createImageData(size, size);
+          const aData = aImg.data, bData = bImg.data, rData = rImg.data;
+
+          for (let py = 0; py < size; py++) {
+            // v = 0 at petal base (throat), v = 1 at outer ruffled rim
+            const v = 1 - py / (size - 1);
+            for (let px = 0; px < size; px++) {
+              const u = px / (size - 1);
+              const uCentered = (u - 0.5) * 2.0; // -1..1 across petal width
+
+              // Fan-shaped radial coordinates emanating from throat
+              const fanAngle = uCentered * (0.65 + 0.55 * v);
+              const radialDist = Math.sqrt(v * v + (uCentered * 0.42) * (uCentered * 0.42));
+
+              // Multi-scale anatomical radiating veins
+              const primaryVein = Math.pow(0.5 + 0.5 * Math.cos(fanAngle * 28.0 + MathUtil.fbm(u * 4, v * 4, 2) * 1.4), 3.0);
+              const fineVein = Math.pow(0.5 + 0.5 * Math.cos(fanAngle * 95.0 + MathUtil.noise2(u * 12, v * 8) * 2.2), 2.0);
+              const microCrepe = MathUtil.fbm(u * 26, v * 22, 3);
+              const organicMottle = MathUtil.fbm(u * 6 + 3.1, v * 5 + 1.7, 3);
+
+              // Crimson eye boundary with serrated vein-following streaks
+              const streakNoise = (primaryVein * 0.085 + fineVein * 0.035 + (microCrepe - 0.5) * 0.06);
+              const eyeEdge = 0.345 + streakNoise - Math.abs(uCentered) * 0.06;
+              const eyeMask = 1.0 - MathUtil.smoothstep(eyeEdge - 0.065, eyeEdge + 0.045, radialDist);
+
+              // Subtle pale pinkish-lavender feathering right at the crimson-to-yellow border
+              const haloBand = Math.exp(-Math.pow((radialDist - (eyeEdge + 0.015)) / 0.048, 2.0)) * (0.45 + 0.55 * primaryVein);
+
+              // Deep throat darkness at very base (v < 0.14)
+              const throatDark = 1.0 - MathUtil.smoothstep(0.0, 0.17, radialDist);
+
+              // Base yellow hibiscus palette sampled from reference (#c6a436, #b49332, #d9bc4a)
+              let r = 212 + (organicMottle - 0.5) * 24 - primaryVein * 14 + v * 12;
+              let g = 176 + (organicMottle - 0.5) * 22 - primaryVein * 18 + v * 10;
+              let b = 46 + (organicMottle - 0.5) * 18 + v * 16;
+
+              // Subtle warm golden-ochre depth in folds
+              r -= (1.0 - v) * 10;
+              g -= (1.0 - v) * 16;
+
+              // Blend pinkish-ivory transition halo
+              r = MathUtil.lerp(r, 218, haloBand * 0.38);
+              g = MathUtil.lerp(g, 178, haloBand * 0.32);
+              b = MathUtil.lerp(b, 165, haloBand * 0.42);
+
+              // Blend velvety crimson eye (#8e1115 with satin ridge highlights #a8282b)
+              const crimR = 148 + primaryVein * 34 + fineVein * 16;
+              const crimG = 18 + primaryVein * 14 + fineVein * 8;
+              const crimB = 24 + primaryVein * 12 + fineVein * 10;
+              r = MathUtil.lerp(r, crimR, eyeMask);
+              g = MathUtil.lerp(g, crimG, eyeMask);
+              b = MathUtil.lerp(b, crimB, eyeMask);
+
+              // Blend deep burgundy-black throat cavity (#160305)
+              r = MathUtil.lerp(r, 24, throatDark * 0.88);
+              g = MathUtil.lerp(g, 4, throatDark * 0.90);
+              b = MathUtil.lerp(b, 7, throatDark * 0.88);
+
+              // Delicate translucent lightening near outermost ruffled edge
+              const edgeFade = MathUtil.smoothstep(0.86, 1.0, v);
+              r = MathUtil.lerp(r, 224, edgeFade * 0.22);
+              g = MathUtil.lerp(g, 198, edgeFade * 0.22);
+              b = MathUtil.lerp(b, 92, edgeFade * 0.25);
+
+              // Natural micro-speck / organic blemish on lower-right petal (as in photo)
+              if (hasBlemish) {
+                const bx = (u - 0.64) / 0.022;
+                const by = (v - 0.80) / 0.014;
+                const bd = bx * bx + by * by;
+                if (bd < 1.3) {
+                  const bm = 1.0 - MathUtil.smoothstep(0.35, 1.25, bd);
+                  r = MathUtil.lerp(r, 34, bm * 0.92);
+                  g = MathUtil.lerp(g, 28, bm * 0.92);
+                  b = MathUtil.lerp(b, 6, bm * 0.92);
+                }
+              }
+
+              const idx = (py * size + px) * 4;
+              aData[idx] = MathUtil.clamp(Math.round(r), 0, 255);
+              aData[idx + 1] = MathUtil.clamp(Math.round(g), 0, 255);
+              aData[idx + 2] = MathUtil.clamp(Math.round(b), 0, 255);
+              aData[idx + 3] = 255;
+
+              // Bump height: radiating veins + crepe wrinkles
+              const bumpVal = MathUtil.clamp(
+                Math.round(128 + (primaryVein - 0.5) * 74 + (fineVein - 0.5) * 44 + (microCrepe - 0.5) * 42),
+                0, 255
+              );
+              bData[idx] = bData[idx + 1] = bData[idx + 2] = bumpVal;
+              bData[idx + 3] = 255;
+
+              // Roughness: velvety satin crimson eye (slightly smoother on ridges) vs matte-crepe yellow
+              const baseRough = MathUtil.lerp(0.62, 0.44, eyeMask) - primaryVein * 0.06 + (microCrepe - 0.5) * 0.12;
+              const rVal = MathUtil.clamp(Math.round(baseRough * 255), 55, 225);
+              rData[idx] = rData[idx + 1] = rData[idx + 2] = rVal;
+              rData[idx + 3] = 255;
+            }
+          }
+
+          aCtx.putImageData(aImg, 0, 0);
+          bCtx.putImageData(bImg, 0, 0);
+          rCtx.putImageData(rImg, 0, 0);
+
+          const map = new THREE.CanvasTexture(albedoCanvas);
+          map.encoding = THREE.sRGBEncoding;
+          map.anisotropy = 4;
+
+          const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+          bumpMap.anisotropy = 4;
+
+          const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+          roughnessMap.anisotropy = 4;
+
+          const bundle = { map, bumpMap, roughnessMap };
+          this.cache.set(key, bundle);
+          return bundle;
+        },
+
+        createStamenColumnMap(size = 256) {
+          const key = `stamen_col_${size}`;
+          if (this.cache.has(key)) return this.cache.get(key);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+
+          // TubeGeometry U runs along tube length (0 = base in throat, 1 = tip)
+          const grad = ctx.createLinearGradient(0, 0, size, 0);
+          grad.addColorStop(0.0, '#420609');
+          grad.addColorStop(0.14, '#8d0e15');
+          grad.addColorStop(0.36, '#c71a20');
+          grad.addColorStop(0.49, '#d66c65');
+          grad.addColorStop(0.60, '#e3d5b2');
+          grad.addColorStop(0.85, '#ece4c4');
+          grad.addColorStop(1.0, '#d8c996');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, size, size);
+
+          // Fine longitudinal vascular striations
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+          ctx.lineWidth = 1;
+          for (let y = 0; y < size; y += 6) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(size, y);
+            ctx.stroke();
+          }
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.encoding = THREE.sRGBEncoding;
+          this.cache.set(key, tex);
+          return tex;
+        },
+
+        createLeafMaps(size = 256) {
+          const key = `leaf_${size}`;
+          if (this.cache.has(key)) return this.cache.get(key);
+
+          const aCanvas = document.createElement('canvas');
+          const bCanvas = document.createElement('canvas');
+          aCanvas.width = bCanvas.width = size;
+          aCanvas.height = bCanvas.height = size;
+          const aCtx = aCanvas.getContext('2d');
+          const bCtx = bCanvas.getContext('2d');
+
+          // Deep glossy hibiscus leaf green (#262f12 to #344419)
+          const grad = aCtx.createLinearGradient(0, size, 0, 0);
+          grad.addColorStop(0, '#1e290f');
+          grad.addColorStop(0.5, '#2b3a15');
+          grad.addColorStop(1, '#394b1d');
+          aCtx.fillStyle = grad;
+          aCtx.fillRect(0, 0, size, size);
+
+          bCtx.fillStyle = '#808080';
+          bCtx.fillRect(0, 0, size, size);
+
+          // Midrib & pinnate lateral veins
+          aCtx.strokeStyle = 'rgba(92, 114, 48, 0.45)';
+          bCtx.strokeStyle = '#c8c8c8';
+          aCtx.lineWidth = 3;
+          bCtx.lineWidth = 3;
+          aCtx.beginPath(); aCtx.moveTo(size * 0.5, size); aCtx.lineTo(size * 0.5, 4); aCtx.stroke();
+          bCtx.beginPath(); bCtx.moveTo(size * 0.5, size); bCtx.lineTo(size * 0.5, 4); bCtx.stroke();
+
+          aCtx.lineWidth = 1.4;
+          bCtx.lineWidth = 1.6;
+          for (let i = 1; i <= 7; i++) {
+            const y0 = size * (1 - i * 0.125);
+            const y1 = Math.max(0, y0 - size * 0.16);
+            aCtx.beginPath(); aCtx.moveTo(size * 0.5, y0); aCtx.quadraticCurveTo(size * 0.25, y0 - 8, 6, y1); aCtx.stroke();
+            aCtx.beginPath(); aCtx.moveTo(size * 0.5, y0); aCtx.quadraticCurveTo(size * 0.75, y0 - 8, size - 6, y1); aCtx.stroke();
+            bCtx.beginPath(); bCtx.moveTo(size * 0.5, y0); bCtx.quadraticCurveTo(size * 0.25, y0 - 8, 6, y1); bCtx.stroke();
+            bCtx.beginPath(); bCtx.moveTo(size * 0.5, y0); bCtx.quadraticCurveTo(size * 0.75, y0 - 8, size - 6, y1); bCtx.stroke();
+          }
+
+          const map = new THREE.CanvasTexture(aCanvas);
+          map.encoding = THREE.sRGBEncoding;
+          const bumpMap = new THREE.CanvasTexture(bCanvas);
+          const bundle = { map, bumpMap };
+          this.cache.set(key, bundle);
+          return bundle;
+        },
+
+        createConcreteWallMap(size = 256) {
+          const key = `wall_${size}`;
+          if (this.cache.has(key)) return this.cache.get(key);
+
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          const img = ctx.createImageData(size, size);
+          const d = img.data;
+          for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+              const n = MathUtil.fbm(x / 24, y / 24, 4);
+              const grain = MathUtil.noise2(x * 0.7, y * 0.7) * 14;
+              const base = 122 + (n - 0.5) * 38 + grain;
+              const idx = (y * size + x) * 4;
+              d[idx] = MathUtil.clamp(base + 6, 0, 255);
+              d[idx + 1] = MathUtil.clamp(base, 0, 255);
+              d[idx + 2] = MathUtil.clamp(base - 8, 0, 255);
+              d[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.encoding = THREE.sRGBEncoding;
+          this.cache.set(key, tex);
+          return tex;
+        },
+
+        disposeAll() {
+          for (const val of this.cache.values()) {
+            if (val.dispose) val.dispose();
+            else {
+              if (val.map) val.map.dispose();
+              if (val.bumpMap) val.bumpMap.dispose();
+              if (val.roughnessMap) val.roughnessMap.dispose();
+            }
+          }
+          this.cache.clear();
+        }
+      };
+
+      /* =========================================================================
+       * 2. GEOMETRY FACTORY (Procedural Botanical 3D Modeling)
+       * ========================================================================= */
+      const GeometryFactory = {
+        /**
+         * Creates a custom sculpted Hibiscus petal with radial pleats, ruffled outer edge,
+         * natural asymmetry, trumpet cupping, and overlap curl.
+         */
+        createHibiscusPetal(config, segU = 42, segV = 42) {
+          const {
+            length = 2.65,
+            maxWidth = 2.48,
+            seed = 1.0,
+            curlTip = -0.28,
+            cupDepth = 0.42,
+            ruffleAmp = 0.16,
+            leftLift = 0.0,
+            rightLift = 0.0,
+            twist = 0.08
+          } = config;
+
+          const geom = new THREE.BufferGeometry();
+          const verts = [];
+          const uvs = [];
+          const indices = [];
+
+          for (let iv = 0; iv <= segV; iv++) {
+            const v = iv / segV; // 0 = base at throat, 1 = outer margin
+
+            // Broad obovate / fan-shaped hibiscus petal width profile
+            const widthProfile = Math.pow(Math.sin(Math.pow(v, 0.72) * Math.PI * 0.86), 0.72)
+              * (0.14 + 0.86 * MathUtil.smoothstep(0.0, 0.32, v));
+            const halfW = maxWidth * 0.5 * widthProfile;
+
+            // Slight scalloped/organic outer rim modulation
+            for (let iu = 0; iu <= segU; iu++) {
+              const u = iu / segU; // 0..1
+              const s = (u - 0.5) * 2.0; // -1..1
+
+              // Organic scalloped silhouette along outer margin
+              const scallop = Math.sin(s * 5.2 + seed * 3.1) * 0.045
+                + Math.cos(s * 9.5 - seed * 2.2) * 0.024
+                + (MathUtil.noise2(u * 4 + seed, v * 3) - 0.5) * 0.06;
+              const localLen = length * (1.0 + scallop * MathUtil.smoothstep(0.55, 1.0, v));
+
+              // Radial fan coordinates
+              let x = s * halfW;
+              // Slight natural asymmetry in width
+              x += Math.sin(v * Math.PI) * (seed % 2 === 0 ? 0.08 : -0.06);
+
+              // Y extends outward from throat; curve outer corners gently rounded
+              const cornerRound = Math.pow(Math.abs(s), 2.4) * 0.24 * MathUtil.smoothstep(0.4, 1.0, v);
+              let y = v * localLen * (1.0 - cornerRound * 0.42);
+
+              // Z depth: trumpet throat curving outward then softly reflexing at rim
+              const throatCup = -Math.pow(1.0 - v, 1.85) * (0.85 + cupDepth * 0.35);
+              const midBowl = Math.sin(v * Math.PI) * cupDepth * 0.42;
+              const tipReflex = Math.pow(Math.max(0, v - 0.58) / 0.42, 2.0) * curlTip;
+
+              // Transverse cupping across width
+              const sideCup = (s * s) * 0.22 * MathUtil.smoothstep(0.12, 0.85, v);
+
+              // Longitudinal radial pleating / creases (prominent in photo!)
+              const pleatFreq = 6.5 + (seed % 3) * 0.8;
+              const pleatWave = Math.sin(s * pleatFreq * Math.PI * 0.55 + seed * 1.7) * 0.055 * MathUtil.smoothstep(0.18, 0.88, v);
+              const finePleat = Math.cos(s * 15.0 + v * 3.0 + seed) * 0.022 * MathUtil.smoothstep(0.3, 0.95, v);
+
+              // Signature undulating ruffled edge along outer 45% of petal
+              const rimMask = MathUtil.smoothstep(0.52, 1.0, v);
+              const ruffle = (
+                Math.sin(s * 6.8 + seed * 2.4) * 0.62 +
+                Math.cos(s * 11.4 - seed * 1.9) * 0.38
+              ) * ruffleAmp * rimMask * rimMask;
+
+              // Pinwheel overlap lift on left/right edges so petals fold organically over each other
+              const overlapLift = (s < 0 ? leftLift : rightLift) * Math.pow(Math.abs(s), 1.35) * MathUtil.smoothstep(0.15, 0.9, v);
+
+              // Subtle twist
+              const twistZ = s * twist * v;
+
+              let z = throatCup + midBowl + tipReflex + sideCup + pleatWave + finePleat + ruffle + overlapLift + twistZ;
+
+              verts.push(x, y, z);
+              uvs.push(u, 1.0 - v);
+            }
+          }
+
+          for (let iv = 0; iv < segV; iv++) {
+            for (let iu = 0; iu < segU; iu++) {
+              const a = iv * (segU + 1) + iu;
+              const b = a + 1;
+              const c = a + (segU + 1);
+              const d = c + 1;
+              indices.push(a, b, d);
+              indices.push(a, d, c);
+            }
+          }
+
+          geom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+          geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          geom.setIndex(indices);
+          geom.computeVertexNormals();
+          return geom;
+        },
+
+        /**
+         * Creates the gracefully curving tapered staminal column protruding from throat to lower-left foreground.
+         */
+        createStaminalColumn(curve, tubularSegments = 48, radialSegments = 16) {
+          const geom = new THREE.TubeGeometry(curve, tubularSegments, 0.095, radialSegments, false);
+          const pos = geom.attributes.position;
+          const frames = curve.computeFrenetFrames(tubularSegments, false);
+
+          // Taper radius smoothly from sturdy crimson base to delicate cream tip
+          for (let i = 0; i <= tubularSegments; i++) {
+            const t = i / tubularSegments;
+            const center = curve.getPointAt(t);
+            const scale = MathUtil.lerp(1.18, 0.56, Math.pow(t, 0.75)) * (1.0 + Math.sin(t * Math.PI) * 0.08);
+            for (let j = 0; j <= radialSegments; j++) {
+              const idx = i * (radialSegments + 1) + j;
+              const vx = pos.getX(idx) - center.x;
+              const vy = pos.getY(idx) - center.y;
+              const vz = pos.getZ(idx) - center.z;
+              pos.setXYZ(idx, center.x + vx * scale, center.y + vy * scale, center.z + vz * scale);
+            }
+          }
+          pos.needsUpdate = true;
+          geom.computeVertexNormals();
+          return { geom, frames };
+        },
+
+        /**
+         * Creates a sculpted kidney/bilobed pollen-covered anther mesh for InstancedMesh.
+         */
+        createAntherGeometry() {
+          const geom = new THREE.SphereGeometry(0.055, 10, 8);
+          const pos = geom.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+            // Bilobed kidney bean shape with bumpy pollen granulation
+            x *= 1.32;
+            y *= 0.88;
+            z *= 0.78;
+            const pinch = Math.exp(-Math.pow(x / 0.028, 2.0)) * 0.018;
+            y -= pinch;
+            const bump = (MathUtil.noise2(x * 45 + 1.2, y * 45 + z * 30) - 0.5) * 0.012;
+            pos.setXYZ(i, x + bump, y + bump, z + bump);
+          }
+          pos.needsUpdate = true;
+          geom.computeVertexNormals();
+          return geom;
+        },
+
+        /**
+         * Creates a serrated tropical Hibiscus leaf with natural midrib V-fold and droop.
+         */
+        createHibiscusLeaf(length = 2.2, width = 1.35, segU = 16, segV = 22) {
+          const geom = new THREE.BufferGeometry();
+          const verts = [];
+          const uvs = [];
+          const indices = [];
+
+          for (let iv = 0; iv <= segV; iv++) {
+            const v = iv / segV;
+            // Ovate-acuminate leaf silhouette with serrated margins in outer 70%
+            const baseWidth = Math.sin(Math.pow(v, 0.78) * Math.PI);
+            const serration = v > 0.22 && v < 0.94 ? (Math.sin(v * 38.0) * 0.065) : 0;
+            const halfW = width * 0.5 * Math.max(0, baseWidth + serration);
+
+            for (let iu = 0; iu <= segU; iu++) {
+              const u = iu / segU;
+              const s = (u - 0.5) * 2.0;
+              const x = s * halfW;
+              const y = v * length;
+              // Midrib V-crease + natural downward arch
+              const midribV = Math.abs(s) * 0.14 * Math.sin(v * Math.PI);
+              const arch = -Math.pow(v, 1.9) * 0.36;
+              const ripple = Math.sin(v * 14.0 + s * 3.0) * 0.025;
+              const z = midribV + arch + ripple;
+
+              verts.push(x, y, z);
+              uvs.push(u, 1.0 - v);
+            }
+          }
+
+          for (let iv = 0; iv < segV; iv++) {
+            for (let iu = 0; iu < segU; iu++) {
+              const a = iv * (segU + 1) + iu;
+              const b = a + 1;
+              const c = a + (segU + 1);
+              const d = c + 1;
+              indices.push(a, b, d);
+              indices.push(a, d, c);
+            }
+          }
+
+          geom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+          geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          geom.setIndex(indices);
+          geom.computeVertexNormals();
+          return geom;
+        },
+
+        createCalyxSepal() {
+          const shape = new THREE.Shape();
+          shape.moveTo(0, 0);
+          shape.quadraticCurveTo(0.24, 0.25, 0.18, 0.65);
+          shape.quadraticCurveTo(0.08, 0.95, 0, 1.15);
+          shape.quadraticCurveTo(-0.08, 0.95, -0.18, 0.65);
+          shape.quadraticCurveTo(-0.24, 0.25, 0, 0);
+
+          const geom = new THREE.ExtrudeGeometry(shape, {
+            depth: 0.035,
+            bevelEnabled: true,
+            bevelThickness: 0.015,
+            bevelSize: 0.012,
+            bevelSegments: 2,
+            curveSegments: 10
+          });
+          // Slight outward cup curve
+          const pos = geom.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            const y = pos.getY(i);
+            const z = pos.getZ(i);
+            pos.setZ(i, z - Math.pow(Math.max(0, y), 1.5) * 0.18);
+          }
+          pos.needsUpdate = true;
+          geom.computeVertexNormals();
+          return geom;
+        }
+      };
+
+      /* =========================================================================
+       * 3. MATERIAL FACTORY (Physically-Based Botanical Materials)
+       * ========================================================================= */
+      const MaterialFactory = {
+        materials: [],
+
+        track(mat) {
+          this.materials.push(mat);
+          return mat;
+        },
+
+        createPetalMaterial(texSize = 512, hasBlemish = false) {
+          const maps = TextureGenerator.createPetalMaps(texSize, hasBlemish);
+          const material = this.track(new THREE.MeshPhysicalMaterial({
+            map: maps.map,
+            bumpMap: maps.bumpMap,
+            bumpScale: 0.018,
+            roughnessMap: maps.roughnessMap,
+            roughness: 0.85,
+            metalness: 0.0,
+            clearcoat: 0.07,
+            clearcoatRoughness: 0.69,
+            reflectivity: 0.35,
+            sheen: new THREE.Color('#ffb0c8'),
+            // Warm botanical subsurface scatter / backlit translucency approximation
+            emissive: new THREE.Color('#4a3406'),
+            emissiveMap: maps.map,
+            emissiveIntensity: 0.065,
+            side: THREE.DoubleSide
+          }));
+          material.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              '#include <output_fragment>',
+              `
+                vec3 gardenRim = normalize(mat3(viewMatrix) * vec3(0.42, 0.35, -0.84));
+                float backLight = pow(max(dot(-normal, gardenRim), 0.0), 1.45);
+                outgoingLight += diffuseColor.rgb * vec3(0.41, 0.27, 0.08) * backLight;
+                #include <output_fragment>
+              `
+            );
+          };
+          return material;
+        },
+
+        createStamenColumnMaterial() {
+          return this.track(new THREE.MeshPhysicalMaterial({
+            map: TextureGenerator.createStamenColumnMap(256),
+            roughness: 0.32,
+            metalness: 0.0,
+            clearcoat: 0.42,
+            clearcoatRoughness: 0.28,
+            emissive: new THREE.Color('#3b0c0c'),
+            emissiveIntensity: 0.10
+          }));
+        },
+
+        createFilamentMaterial() {
+          return this.track(new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color('#efe7cb'),
+            roughness: 0.52,
+            metalness: 0.0,
+            sheen: new THREE.Color(0xefe7cb),
+            emissive: new THREE.Color('#3a331f'),
+            emissiveIntensity: 0.15
+          }));
+        },
+
+        createAntherMaterial() {
+          return this.track(new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#e29f16'),
+            roughness: 0.78,
+            metalness: 0.0,
+            emissive: new THREE.Color('#4f2e02'),
+            emissiveIntensity: 0.16
+          }));
+        },
+
+        createStigmaMaterial() {
+          return this.track(new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color('#d8781c'),
+            roughness: 0.82,
+            metalness: 0.0,
+            sheen: new THREE.Color(0xd8781c),
+            emissive: new THREE.Color('#381404'),
+            emissiveIntensity: 0.12
+          }));
+        },
+
+        createLeafMaterial(texSize = 256) {
+          const maps = TextureGenerator.createLeafMaps(texSize);
+          return this.track(new THREE.MeshPhysicalMaterial({
+            map: maps.map,
+            bumpMap: maps.bumpMap,
+            bumpScale: 0.035,
+            roughness: 0.42,
+            metalness: 0.0,
+            clearcoat: 0.28,
+            clearcoatRoughness: 0.36,
+            sheen: new THREE.Color('#86b457'),
+            side: THREE.DoubleSide
+          }));
+        },
+
+        createCalyxMaterial() {
+          return this.track(new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#3c5420'),
+            roughness: 0.62,
+            metalness: 0.0,
+            side: THREE.DoubleSide
+          }));
+        },
+
+        createStemMaterial() {
+          return S3DKit.macroVariation(this.track(new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#3d4224'),
+            roughness: 0.82,
+            metalness: 0.0
+          })), 'stem', { scale: 3.0, tone: 0.12, rough: 0.1 });
+        },
+
+        createWallMaterial() {
+          return S3DKit.macroVariation(this.track(new THREE.MeshStandardMaterial({
+            map: TextureGenerator.createConcreteWallMap(256),
+            roughness: 0.94,
+            metalness: 0.0
+          })), 'wall', { scale: 0.45, tone: 0.14, rough: 0.08, grime: 0.28 });
+        },
+
+        disposeAll() {
+          for (const m of this.materials) m.dispose();
+          this.materials = [];
+        }
+      };
+
+      /* =========================================================================
+       * 4. ENVIRONMENT SYSTEM (Procedural Garden Daylight IBL + Sky Dome + Fog)
+       * ========================================================================= */
+      const EnvironmentSystem = {
+        envRT: null,
+        skyMesh: null,
+
+        init(scene, renderer) {
+          // Soft garden overcast sky dome matching upper-left daylight & dark foliage depth
+          const skyGeo = new THREE.SphereGeometry(32, 32, 20);
+          const skyMat = new THREE.ShaderMaterial({
+            side: THREE.BackSide,
+            depthWrite: false,
+            uniforms: {
+              topColor: { value: new THREE.Color('#b8bfb7') },
+              horizonColor: { value: new THREE.Color('#646b56') },
+              bottomColor: { value: new THREE.Color('#192110') }
+            },
+            vertexShader: `
+              varying vec3 vWorldPos;
+              void main() {
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+              }
+            `,
+            fragmentShader: `
+              uniform vec3 topColor;
+              uniform vec3 horizonColor;
+              uniform vec3 bottomColor;
+              varying vec3 vWorldPos;
+              void main() {
+                float h = normalize(vWorldPos).y;
+                vec3 col = mix(horizonColor, topColor, smoothstep(0.0, 0.65, h));
+                col = mix(col, bottomColor, smoothstep(0.0, -0.45, h));
+                gl_FragColor = vec4(col, 1.0);
+              }
+            `
+          });
+          this.skyMesh = new THREE.Mesh(skyGeo, skyMat);
+          scene.add(this.skyMesh);
+
+          scene.fog = new THREE.FogExp2('#323929', 0.036);
+
+          // Procedural PMREM environment map for physical clearcoat & satin reflections
+          try {
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            const envScene = new THREE.Scene();
+            envScene.background = new THREE.Color('#8e968a');
+
+            const skyLight = new THREE.Mesh(
+              new THREE.SphereGeometry(10, 16, 12),
+              new THREE.MeshBasicMaterial({ color: '#d7ded8', side: THREE.BackSide })
+            );
+            envScene.add(skyLight);
+
+            // Soft overhead daylight softbox
+            const panel1 = new THREE.Mesh(
+              new THREE.PlaneGeometry(8, 8),
+              new THREE.MeshBasicMaterial({ color: '#fffbf0', side: THREE.DoubleSide })
+            );
+            panel1.position.set(-4, 6, 4);
+            panel1.lookAt(0, 0, 0);
+            envScene.add(panel1);
+
+            // Warm foliage bounce below
+            const groundBounce = new THREE.Mesh(
+              new THREE.PlaneGeometry(14, 14),
+              new THREE.MeshBasicMaterial({ color: '#2b3818', side: THREE.DoubleSide })
+            );
+            groundBounce.position.set(0, -5, 0);
+            groundBounce.rotation.x = -Math.PI / 2;
+            envScene.add(groundBounce);
+
+            this.envRT = pmrem.fromScene(envScene, 0.04);
+            scene.environment = this.envRT.texture;
+            pmrem.dispose();
+          } catch (e) {
+            // Fallback gracefully if PMREM unavailable
+          }
+        },
+
+        dispose() {
+          if (this.envRT) this.envRT.dispose();
+          if (this.skyMesh) {
+            this.skyMesh.geometry.dispose();
+            this.skyMesh.material.dispose();
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 5. LIGHTING SYSTEM (Cinematic Natural Garden Daylight & Presets)
+       * ========================================================================= */
+      const LightingSystem = {
+        lights: {},
+        mode: 'reference',
+
+        init(scene) {
+          // Diffused overcast garden sky vs dark foliage ground bounce
+          const hemi = new THREE.HemisphereLight('#f2f4ee', '#2e3818', 0.92);
+          hemi.position.set(0, 8, 2);
+          scene.add(hemi);
+
+          // Primary soft daylight from upper-left front (sculpting petal folds & stamen column)
+          const key = new THREE.DirectionalLight('#fff8e8', 1.48);
+          key.position.set(-3.2, 4.8, 5.2);
+          key.castShadow = true;
+          key.shadow.mapSize.set(1024, 1024);
+          key.shadow.camera.near = 1;
+          key.shadow.camera.far = 18;
+          key.shadow.camera.left = -4.2;
+          key.shadow.camera.right = 4.2;
+          key.shadow.camera.top = 4.2;
+          key.shadow.camera.bottom = -4.2;
+          key.shadow.bias = -0.00025;
+          key.shadow.normalBias = 0.022;
+          key.shadow.radius = 3.2;
+          scene.add(key);
+
+          // Warm translucent backlight behind petals for botanical glow
+          const rim = new THREE.DirectionalLight('#ffe8a0', 0.92);
+          rim.position.set(2.5, 2.2, -5.0);
+          scene.add(rim);
+
+          // Subtle fill from lower-right so crimson throat texture stays legible
+          const fill = new THREE.PointLight('#ffe8c4', 0.42, 12);
+          fill.position.set(2.4, -1.8, 3.8);
+          scene.add(fill);
+
+          this.lights = { hemi, key, rim, fill };
+        },
+
+        setPreset(mode) {
+          this.mode = mode;
+          const { hemi, key, rim, fill } = this.lights;
+          if (!key) return;
+          if (mode === 'reference') {
+            hemi.color.set('#f2f4ee'); hemi.groundColor.set('#2e3818'); hemi.intensity = 0.92;
+            key.color.set('#fff8e8'); key.intensity = 1.48; key.position.set(-3.2, 4.8, 5.2);
+            rim.color.set('#ffe8a0'); rim.intensity = 0.92;
+            fill.color.set('#ffe8c4'); fill.intensity = 0.42;
+          } else if (mode === 'golden') {
+            hemi.color.set('#ffe6bd'); hemi.groundColor.set('#2a2610'); hemi.intensity = 0.78;
+            key.color.set('#ffcf75'); key.intensity = 1.95; key.position.set(-5.0, 2.4, 4.0);
+            rim.color.set('#ffaa44'); rim.intensity = 1.15;
+            fill.color.set('#ffd2a1'); fill.intensity = 0.35;
+          } else if (mode === 'studio') {
+            hemi.color.set('#ffffff'); hemi.groundColor.set('#262820'); hemi.intensity = 0.75;
+            key.color.set('#ffffff'); key.intensity = 1.75; key.position.set(2.8, 4.5, 5.6);
+            rim.color.set('#e8f2ff'); rim.intensity = 0.95;
+            fill.color.set('#fff1d6'); fill.intensity = 0.55;
+          }
+        },
+
+        setShadowQuality(enabled, mapSize) {
+          if (!this.lights.key) return;
+          this.lights.key.castShadow = enabled;
+          if (enabled && this.lights.key.shadow.mapSize.width !== mapSize) {
+            this.lights.key.shadow.mapSize.set(mapSize, mapSize);
+            if (this.lights.key.shadow.map) {
+              this.lights.key.shadow.map.dispose();
+              this.lights.key.shadow.map = null;
+            }
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 6. ASSET MANAGER (Builds the Complete 3D Hibiscus Blossom & Garden Context)
+       * ========================================================================= */
+      const AssetManager = {
+        flowerRoot: null,
+        petals: [],
+        stamenGroup: null,
+        stamenPivot: null,
+        leaves: [],
+        interactiveMeshes: [],
+        geometries: [],
+
+        buildScene(scene, petalSegs = 42, texSize = 512) {
+          this.flowerRoot = new THREE.Group();
+          this.flowerRoot.name = 'HibiscusFlowerRoot';
+          scene.add(this.flowerRoot);
+
+          // Slight organic orientation matching photo perspective (tilted gently toward camera)
+          this.flowerRoot.rotation.set(0.06, -0.04, 0.0);
+
+          const petalMatMain = MaterialFactory.createPetalMaterial(texSize, false);
+          const petalMatBlemish = MaterialFactory.createPetalMaterial(texSize, true);
+
+          /* --- A. FIVE OVERLAPPING SCULPTED HIBISCUS PETALS ---
+           * Positioned carefully around the crimson throat to match the exact photo silhouette:
+           * 0: Top petal (~12 o'clock)
+           * 1: Right/Upper-Right petal (~2:30, prominent inner curl)
+           * 2: Lower-Right petal (~5 o'clock, ruffled lower rim + natural blemish)
+           * 3: Lower-Left petal (~7:30, behind protruding staminal column)
+           * 4: Left/Upper-Left petal (~9:30, broad fan with sculptural upper fold)
+           */
+          const petalSpecs = [
+            {
+              name: 'Pétala Superior',
+              angle: Math.PI * 0.50,
+              zOffset: -0.02,
+              tiltX: 0.08,
+              length: 2.86, maxWidth: 2.75, seed: 1.3,
+              curlTip: -0.22, cupDepth: 0.44, ruffleAmp: 0.16,
+              leftLift: 0.16, rightLift: -0.14, twist: 0.06, blemish: false
+            },
+            {
+              name: 'Pétala Lateral Direita',
+              angle: Math.PI * 0.09,
+              zOffset: 0.05,
+              tiltX: 0.14,
+              length: 2.82, maxWidth: 2.68, seed: 2.7,
+              curlTip: -0.14, cupDepth: 0.56, ruffleAmp: 0.18,
+              leftLift: 0.34, rightLift: -0.12, twist: -0.10, blemish: false
+            },
+            {
+              name: 'Pétala Inferior Direita',
+              angle: -Math.PI * 0.31,
+              zOffset: -0.01,
+              tiltX: 0.09,
+              length: 2.80, maxWidth: 2.64, seed: 4.1,
+              curlTip: -0.32, cupDepth: 0.42, ruffleAmp: 0.22,
+              leftLift: 0.18, rightLift: -0.16, twist: 0.08, blemish: true
+            },
+            {
+              name: 'Pétala Inferior Esquerda',
+              angle: -Math.PI * 0.72,
+              zOffset: -0.05,
+              tiltX: 0.06,
+              length: 2.72, maxWidth: 2.52, seed: 5.5,
+              curlTip: -0.30, cupDepth: 0.38, ruffleAmp: 0.19,
+              leftLift: 0.14, rightLift: -0.15, twist: -0.06, blemish: false
+            },
+            {
+              name: 'Pétala Lateral Esquerda',
+              angle: Math.PI * 0.90,
+              zOffset: 0.03,
+              tiltX: 0.12,
+              length: 2.84, maxWidth: 2.70, seed: 6.9,
+              curlTip: -0.20, cupDepth: 0.48, ruffleAmp: 0.17,
+              leftLift: 0.24, rightLift: -0.16, twist: 0.09, blemish: false
+            }
+          ];
+
+          petalSpecs.forEach((spec, idx) => {
+            const pivot = new THREE.Group();
+            pivot.rotation.z = spec.angle - Math.PI * 0.5;
+            pivot.position.z = spec.zOffset;
+
+            const geo = GeometryFactory.createHibiscusPetal(spec, petalSegs, petalSegs);
+            this.geometries.push(geo);
+
+            const mesh = new THREE.Mesh(geo, spec.blemish ? petalMatBlemish : petalMatMain);
+            mesh.rotation.x = spec.tiltX;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.userData = {
+              part: 'petal',
+              index: idx,
+              title: spec.name,
+              desc: spec.blemish
+                ? 'Pétala obovada com nervuras radiais, borda encrespada e pequena marca natural preservada da foto.'
+                : 'Pétala de textura aveludada com transição em pluma do olho carmesim para o amarelo-dourado.'
+            };
+
+            pivot.add(mesh);
+            this.flowerRoot.add(pivot);
+            this.petals.push({
+              pivot,
+              mesh,
+              baseRotX: spec.tiltX,
+              baseRotZ: pivot.rotation.z,
+              phase: idx * 1.25,
+              springPos: 0,
+              springVel: 0
+            });
+            this.interactiveMeshes.push(mesh);
+          });
+
+          /* --- B. DEEP VELVETY CRIMSON THROAT CAVITY --- */
+          const throatProfile = [
+            [0, -1.17], [0.11, -1.14], [0.19, -1.08], [0.27, -1.00],
+            [0.36, -0.94], [0.49, -0.88], [0.66, -0.82], [0.76, -0.78]
+          ].map(([radius, depth]) => new THREE.Vector2(radius, depth));
+          const throatGeo = new THREE.LatheGeometry(throatProfile, 64);
+          const throatPos = throatGeo.attributes.position;
+          const throatColors = new Float32Array(throatPos.count * 3);
+          const heart = new THREE.Color('#2e030f');
+          const rimColor = new THREE.Color('#74132d');
+          const shade = new THREE.Color();
+          for (let i = 0; i < throatPos.count; i++) {
+            const angle = Math.atan2(throatPos.getZ(i), throatPos.getX(i));
+            const radius = Math.hypot(throatPos.getZ(i), throatPos.getX(i));
+            const fold = Math.sin(angle * 10 + radius * 4);
+            throatPos.setY(i, throatPos.getY(i) + radius * fold * 0.038);
+            shade.copy(heart).lerp(rimColor, MathUtil.smoothstep(0.02, 0.68, radius) * (0.87 + 0.13 * fold));
+            throatColors.set([shade.r, shade.g, shade.b], i * 3);
+          }
+          throatGeo.setAttribute('color', new THREE.BufferAttribute(throatColors, 3));
+          throatGeo.computeVertexNormals();
+          this.geometries.push(throatGeo);
+          const throatMat = MaterialFactory.track(new THREE.MeshStandardMaterial({
+            vertexColors: true, roughness: 0.92, side: THREE.DoubleSide
+          }));
+          const throatMesh = new THREE.Mesh(throatGeo, throatMat);
+          throatMesh.rotation.x = Math.PI * 0.5;
+          throatMesh.receiveShadow = true;
+          throatMesh.userData = {
+            part: 'throat',
+            title: 'Garganta Carmesim (Corola)',
+            desc: 'Cavidade central em vinho-carmesim profundo que guia polinizadores ao néctar na base floral.'
+          };
+          this.flowerRoot.add(throatMesh);
+          this.interactiveMeshes.push(throatMesh);
+
+          /* --- C. CURVED STAMINAL COLUMN, FILAMENTS, ANTHERS & STIGMAS --- */
+          this.stamenPivot = new THREE.Group();
+          this.stamenPivot.position.set(0.0, -0.02, -0.45);
+          this.flowerRoot.add(this.stamenPivot);
+          const columnBaseGeometry = new THREE.CylinderGeometry(0.085, 0.136, 0.68, 22);
+          this.geometries.push(columnBaseGeometry);
+          const columnBase = new THREE.Mesh(columnBaseGeometry, MaterialFactory.createStamenColumnMaterial());
+          columnBase.rotation.x = Math.PI * 0.5;
+          columnBase.position.set(0, -0.015, -0.77);
+          this.flowerRoot.add(columnBase);
+
+          // Graceful curve emerging from dark throat toward lower-left foreground (7 o'clock)
+          const stamenCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0.0, 0.0, 0.0),
+            new THREE.Vector3(-0.22, -0.30, 0.85),
+            new THREE.Vector3(-0.62, -0.82, 1.68),
+            new THREE.Vector3(-1.02, -1.48, 2.25),
+            new THREE.Vector3(-1.32, -2.08, 2.58)
+          ]);
+
+          const { geom: colGeo } = GeometryFactory.createStaminalColumn(stamenCurve, 44, 16);
+          this.geometries.push(colGeo);
+          const colMesh = new THREE.Mesh(colGeo, MaterialFactory.createStamenColumnMaterial());
+          colMesh.castShadow = true;
+          colMesh.receiveShadow = true;
+          colMesh.userData = {
+            part: 'stamen',
+            title: 'Coluna Estaminal (Androceu)',
+            desc: 'Tubo estaminal característico do hibisco, com transição natural do vermelho-carmesim acetinado ao marfim-creme.'
+          };
+          this.stamenPivot.add(colMesh);
+          this.interactiveMeshes.push(colMesh);
+
+          // Instanced filaments + bilobed golden-amber anthers along distal 58% of column
+          const rand = MathUtil.seededRandom(4271);
+          const stamenCount = 86;
+          const antherGeo = GeometryFactory.createAntherGeometry();
+          const filGeo = new THREE.CylinderGeometry(0.0085, 0.014, 1.0, 6);
+          filGeo.translate(0, 0.5, 0);
+          this.geometries.push(antherGeo, filGeo);
+
+          const antherInst = new THREE.InstancedMesh(antherGeo, MaterialFactory.createAntherMaterial(), stamenCount);
+          const filInst = new THREE.InstancedMesh(filGeo, MaterialFactory.createFilamentMaterial(), stamenCount);
+          antherInst.castShadow = true;
+          antherInst.receiveShadow = true;
+          antherInst.userData = {
+            part: 'anthers',
+            title: 'Estames e Anteras com Pólen',
+            desc: 'Mais de 80 filamentos delicados coroados por anteras bilobadas amarelo-âmbar cobertas de pólen.'
+          };
+
+          const dummy = new THREE.Object3D();
+          const upVec = new THREE.Vector3(0, 1, 0);
+          const goldenAngle = 2.3999632;
+
+          for (let i = 0; i < stamenCount; i++) {
+            const frac = i / (stamenCount - 1);
+            // Concentrated along t = 0.42 .. 0.96 of the column
+            const t = 0.41 + frac * 0.56;
+            const origin = stamenCurve.getPointAt(t);
+            const tangent = stamenCurve.getTangentAt(t).normalize();
+
+            // Build orthonormal basis around tangent
+            const ref = Math.abs(tangent.y) < 0.9 ? upVec : new THREE.Vector3(1, 0, 0);
+            const normal = new THREE.Vector3().crossVectors(tangent, ref).normalize();
+            const binormal = new THREE.Vector3().crossVectors(tangent, normal).normalize();
+
+            const theta = i * goldenAngle + (rand() - 0.5) * 0.45;
+            const radialDir = new THREE.Vector3()
+              .addScaledVector(normal, Math.cos(theta))
+              .addScaledVector(binormal, Math.sin(theta))
+              .normalize();
+
+            // Slight forward/outward sweep along the column
+            const outDir = radialDir.clone().addScaledVector(tangent, 0.28 + rand() * 0.26).normalize();
+            const filLen = (0.20 + rand() * 0.22) * (0.85 + 0.35 * Math.sin(frac * Math.PI));
+
+            const basePos = origin.clone().addScaledVector(radialDir, 0.048);
+            const tipPos = basePos.clone().addScaledVector(outDir, filLen);
+
+            // Filament instance
+            dummy.position.copy(basePos);
+            dummy.quaternion.setFromUnitVectors(upVec, outDir);
+            dummy.scale.set(1, filLen, 1);
+            dummy.updateMatrix();
+            filInst.setMatrixAt(i, dummy.matrix);
+
+            // Anther instance at filament tip
+            dummy.position.copy(tipPos);
+            dummy.rotation.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+            const aScale = 0.85 + rand() * 0.45;
+            dummy.scale.set(aScale, aScale, aScale);
+            dummy.updateMatrix();
+            antherInst.setMatrixAt(i, dummy.matrix);
+          }
+
+          filInst.instanceMatrix.needsUpdate = true;
+          antherInst.instanceMatrix.needsUpdate = true;
+          this.stamenPivot.add(filInst);
+          this.stamenPivot.add(antherInst);
+          this.interactiveMeshes.push(antherInst);
+
+          // 5 Velvety Stigma Pads at the very tip of the staminal column
+          const tipPoint = stamenCurve.getPointAt(1.0);
+          const tipTan = stamenCurve.getTangentAt(1.0).normalize();
+          const stigmaMat = MaterialFactory.createStigmaMaterial();
+          const stigmaPadGeo = new THREE.SphereGeometry(0.082, 12, 10);
+          this.geometries.push(stigmaPadGeo);
+
+          const stRef = new THREE.Vector3(0, 1, 0);
+          const stNorm = new THREE.Vector3().crossVectors(tipTan, stRef).normalize();
+          const stBi = new THREE.Vector3().crossVectors(tipTan, stNorm).normalize();
+
+          for (let s = 0; s < 5; s++) {
+            const ang = (s / 5) * Math.PI * 2 + 0.3;
+            const spread = new THREE.Vector3()
+              .addScaledVector(stNorm, Math.cos(ang) * 0.16)
+              .addScaledVector(stBi, Math.sin(ang) * 0.16)
+              .addScaledVector(tipTan, 0.14);
+            const pad = new THREE.Mesh(stigmaPadGeo, stigmaMat);
+            pad.position.copy(tipPoint).add(spread);
+            pad.scale.set(1.0, 0.78, 1.0);
+            pad.castShadow = true;
+            this.stamenPivot.add(pad);
+          }
+
+          /* --- D. INFERRED REAR ANATOMY (Calyx, Epicalyx, Pedicel & Woody Branch) --- */
+          const rearGroup = new THREE.Group();
+          rearGroup.position.set(0, 0, -0.78);
+          this.flowerRoot.add(rearGroup);
+
+          const calyxMat = MaterialFactory.createCalyxMaterial();
+          const sepalGeo = GeometryFactory.createCalyxSepal();
+          this.geometries.push(sepalGeo);
+
+          // Receptacle base bulb
+          const receptGeo = new THREE.SphereGeometry(0.38, 16, 12);
+          this.geometries.push(receptGeo);
+          const recept = new THREE.Mesh(receptGeo, calyxMat);
+          recept.scale.set(1.0, 1.0, 1.25);
+          recept.position.z = -0.18;
+          recept.userData = {
+            part: 'calyx',
+            title: 'Cálice e Receptáculo (Inferência 3D)',
+            desc: 'Região posterior reconstruída por inferência botânica: 5 sépalas fundidas, epicálice e pedúnculo.'
+          };
+          rearGroup.add(recept);
+          this.interactiveMeshes.push(recept);
+
+          // 5 Calyx sepals cradling the back of the petals
+          for (let i = 0; i < 5; i++) {
+            const sp = new THREE.Mesh(sepalGeo, calyxMat);
+            const a = (i / 5) * Math.PI * 2 + 0.35;
+            sp.rotation.z = a;
+            sp.rotation.x = -0.82;
+            sp.position.set(Math.cos(a + Math.PI * 0.5) * 0.24, Math.sin(a + Math.PI * 0.5) * 0.24, -0.14);
+            sp.castShadow = true;
+            sp.receiveShadow = true;
+            sp.userData = recept.userData;
+            rearGroup.add(sp);
+            this.interactiveMeshes.push(sp);
+          }
+
+          // 7 Slender Epicalyx bracteoles
+          const bractGeo = new THREE.ConeGeometry(0.042, 0.72, 6);
+          bractGeo.translate(0, 0.36, 0);
+          this.geometries.push(bractGeo);
+          for (let i = 0; i < 7; i++) {
+            const br = new THREE.Mesh(bractGeo, calyxMat);
+            const a = (i / 7) * Math.PI * 2;
+            br.rotation.z = a;
+            br.rotation.x = -1.18;
+            br.position.set(Math.cos(a + Math.PI * 0.5) * 0.16, Math.sin(a + Math.PI * 0.5) * 0.16, -0.34);
+            rearGroup.add(br);
+          }
+
+          // Curved Pedicel & Supporting Woody Branch
+          const stemCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, 0, -0.35),
+            new THREE.Vector3(0.18, -0.15, -1.25),
+            new THREE.Vector3(0.65, -0.65, -2.35),
+            new THREE.Vector3(1.55, -1.95, -3.15)
+          ]);
+          const stemGeo = new THREE.TubeGeometry(stemCurve, 24, 0.11, 10, false);
+          this.geometries.push(stemGeo);
+          const stemMesh = new THREE.Mesh(stemGeo, MaterialFactory.createStemMaterial());
+          stemMesh.castShadow = true;
+          stemMesh.receiveShadow = true;
+          rearGroup.add(stemMesh);
+
+          // Secondary woody twig rising toward upper-right (visible subtly behind upper-right leaf in photo)
+          const twigCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0.55, -0.45, -2.05),
+            new THREE.Vector3(1.45, 0.75, -2.15),
+            new THREE.Vector3(2.35, 2.45, -1.95)
+          ]);
+          const twigGeo = new THREE.TubeGeometry(twigCurve, 18, 0.085, 8, false);
+          this.geometries.push(twigGeo);
+          rearGroup.add(new THREE.Mesh(twigGeo, MaterialFactory.createStemMaterial()));
+
+          /* --- E. BACKGROUND HIBISCUS LEAVES & GARDEN WALL (True 3D Parallax Depth) --- */
+          const leafMat = MaterialFactory.createLeafMaterial(Math.min(texSize, 256));
+          const leafGeo = GeometryFactory.createHibiscusLeaf(2.3, 1.38, 14, 18);
+          this.geometries.push(leafGeo);
+
+          // Positioned to frame upper-right, lower-right, and lower-left corners exactly like reference photo
+          const leafConfigs = [
+            // Upper-right dark green leaves (clearly visible in photo's top-right corner)
+            { pos: [2.15, 2.05, -1.55], rot: [0.35, -0.45, -0.58], scale: 1.08 },
+            { pos: [1.55, 2.45, -1.85], rot: [0.22, -0.25, -0.22], scale: 0.96 },
+            { pos: [2.65, 1.35, -2.10], rot: [0.48, -0.62, -1.05], scale: 1.02 },
+            // Lower-right leaves framing bottom-right corner
+            { pos: [1.85, -2.25, -1.65], rot: [-0.32, -0.35, -2.42], scale: 1.15 },
+            { pos: [2.45, -1.65, -2.05], rot: [-0.20, -0.50, -1.98], scale: 0.98 },
+            { pos: [0.95, -2.75, -2.15], rot: [-0.42, -0.12, -2.85], scale: 0.95 },
+            // Lower-left soft foliage behind staminal tip
+            { pos: [-2.15, -2.45, -2.45], rot: [-0.38, 0.42, 2.35], scale: 1.18 },
+            { pos: [-2.75, -1.75, -2.75], rot: [-0.25, 0.55, 1.92], scale: 1.05 },
+            // Deeper rear foliage for 360° continuity when orbiting behind the flower
+            { pos: [-0.95, 1.75, -2.85], rot: [0.55, 0.45, 0.65], scale: 1.12 },
+            { pos: [0.35, -1.25, -3.15], rot: [-0.65, -0.25, -2.65], scale: 1.25 },
+            { pos: [-1.85, 0.45, -3.20], rot: [0.15, 0.72, 1.35], scale: 1.08 }
+          ];
+
+          leafConfigs.forEach((cfg, idx) => {
+            const leaf = new THREE.Mesh(leafGeo, leafMat);
+            leaf.position.set(...cfg.pos);
+            leaf.rotation.set(...cfg.rot);
+            leaf.scale.setScalar(cfg.scale);
+            leaf.castShadow = true;
+            leaf.receiveShadow = true;
+            leaf.userData = {
+              part: 'leaf',
+              title: 'Folhagem de Hibisco',
+              desc: 'Folhas ovado-serrilhadas verde-escuro com brilho ceroso posicionadas em profundidade real.'
+            };
+            scene.add(leaf);
+            this.leaves.push({
+              mesh: leaf,
+              baseRot: leaf.rotation.clone(),
+              phase: idx * 0.9
+            });
+            this.interactiveMeshes.push(leaf);
+          });
+
+          // Weathered Concrete Garden Pillar in Upper-Left Background (matching reference top-left gray pillar)
+          const wallGeo = new THREE.BoxGeometry(2.6, 11.5, 1.6);
+          this.geometries.push(wallGeo);
+          const wallMesh = new THREE.Mesh(wallGeo, MaterialFactory.createWallMaterial());
+          wallMesh.position.set(-4.35, 3.2, -5.8);
+          wallMesh.rotation.y = 0.22;
+          wallMesh.rotation.z = -0.05;
+          wallMesh.receiveShadow = true;
+          scene.add(wallMesh);
+        },
+
+        disposeAll() {
+          for (const g of this.geometries) g.dispose();
+          this.geometries = [];
+          this.petals = [];
+          this.leaves = [];
+          this.interactiveMeshes = [];
+        }
+      };
+
+      /* =========================================================================
+       * 7. PARTICLE SYSTEM (Drifting Golden Pollen & Sunlit Garden Motes)
+       * ========================================================================= */
+      const ParticleSystem = {
+        points: null,
+        basePositions: null,
+        speeds: null,
+        enabled: true,
+        count: 140,
+
+        init(scene, count = 140) {
+          this.count = count;
+          const geo = new THREE.BufferGeometry();
+          const positions = new Float32Array(count * 3);
+          this.basePositions = new Float32Array(count * 3);
+          this.speeds = new Float32Array(count);
+          const rand = MathUtil.seededRandom(9912);
+
+          for (let i = 0; i < count; i++) {
+            const x = (rand() - 0.5) * 7.5;
+            const y = (rand() - 0.5) * 7.5;
+            const z = (rand() - 0.35) * 6.0;
+            positions[i * 3] = this.basePositions[i * 3] = x;
+            positions[i * 3 + 1] = this.basePositions[i * 3 + 1] = y;
+            positions[i * 3 + 2] = this.basePositions[i * 3 + 2] = z;
+            this.speeds[i] = 0.3 + rand() * 0.7;
+          }
+
+          geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+          // Soft circular pollen sprite via canvas
+          const c = document.createElement('canvas');
+          c.width = c.height = 32;
+          const ctx = c.getContext('2d');
+          const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+          g.addColorStop(0, 'rgba(255, 224, 118, 0.95)');
+          g.addColorStop(0.5, 'rgba(232, 176, 48, 0.45)');
+          g.addColorStop(1, 'rgba(232, 176, 48, 0.0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 32, 32);
+          const sprite = new THREE.CanvasTexture(c);
+
+          const mat = new THREE.PointsMaterial({
+            size: 0.075,
+            map: sprite,
+            transparent: true,
+            opacity: 0.62,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+          });
+
+          this.points = new THREE.Points(geo, mat);
+          scene.add(this.points);
+        },
+
+        setDensity(ratio) {
+          if (!this.points) return;
+          this.points.geometry.setDrawRange(0, Math.floor(this.count * MathUtil.clamp(ratio, 0, 1)));
+        },
+
+        setVisible(v) {
+          this.enabled = v;
+          if (this.points) this.points.visible = v;
+        },
+
+        update(time, windStrength) {
+          if (!this.points || !this.enabled) return;
+          const pos = this.points.geometry.attributes.position;
+          const arr = pos.array;
+          for (let i = 0; i < this.count; i++) {
+            const s = this.speeds[i];
+            const i3 = i * 3;
+            arr[i3] = this.basePositions[i3] + Math.sin(time * 0.45 * s + i) * (0.22 + windStrength * 0.35);
+            arr[i3 + 1] = this.basePositions[i3 + 1] + Math.cos(time * 0.35 * s + i * 1.7) * 0.24;
+            arr[i3 + 2] = this.basePositions[i3 + 2] + Math.sin(time * 0.3 * s + i * 0.7) * 0.18;
+          }
+          pos.needsUpdate = true;
+        },
+
+        dispose() {
+          if (this.points) {
+            this.points.geometry.dispose();
+            if (this.points.material.map) this.points.material.map.dispose();
+            this.points.material.dispose();
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 8. PHYSICS SYSTEM (Organic Spring-Damper Dynamics for Petals & Stamen)
+       * ========================================================================= */
+      const PhysicsSystem = {
+        windStrength: 0.45,
+        gustEnergy: 0.0,
+        stamenSpringX: 0,
+        stamenVelX: 0,
+        stamenSpringY: 0,
+        stamenVelY: 0,
+        reducedMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+
+        triggerGust(power = 1.0) {
+          this.gustEnergy = Math.min(2.2, this.gustEnergy + power);
+          this.stamenVelX += (Math.random() - 0.5) * 0.65 * power;
+          this.stamenVelY -= 0.45 * power;
+          AssetManager.petals.forEach((p, idx) => {
+            p.springVel += (0.55 + Math.sin(idx * 1.9) * 0.25) * power;
+          });
+        },
+
+        pokePetal(index, impulse = 0.85) {
+          const p = AssetManager.petals[index];
+          if (p) p.springVel += impulse;
+        },
+
+        pokeStamen(impulse = 0.9) {
+          this.stamenVelX += (Math.random() - 0.5) * impulse;
+          this.stamenVelY += impulse * 0.7;
+        },
+
+        step(dt, time) {
+          if (this.reducedMotion) return;
+          const clampedDt = Math.min(dt, 0.05);
+          this.gustEnergy *= Math.exp(-clampedDt * 1.65);
+
+          const effWind = this.windStrength + this.gustEnergy * 0.85;
+
+          // Flower petals harmonic spring-damper + wind oscillation
+          const stiffness = 18.0;
+          const damping = 3.2;
+
+          for (const p of AssetManager.petals) {
+            const windForce = Math.sin(time * 1.45 + p.phase) * 0.045 * effWind
+              + Math.sin(time * 2.8 + p.phase * 1.7) * 0.016 * effWind;
+            const acc = -stiffness * p.springPos - damping * p.springVel + windForce * 14.0;
+            p.springVel += acc * clampedDt;
+            p.springPos += p.springVel * clampedDt;
+
+            p.mesh.rotation.x = p.baseRotX + StageSystem.closeOffset(p) + p.springPos * 0.24 * StageSystem.stage;
+            p.pivot.rotation.z = p.baseRotZ + p.springPos * 0.035;
+          }
+
+          // Staminal column tip inertia & gentle pendulum spring
+          const sForceX = Math.sin(time * 1.75) * 0.035 * effWind;
+          const sForceY = Math.cos(time * 1.32) * 0.032 * effWind;
+          this.stamenVelX += (-14.0 * this.stamenSpringX - 2.6 * this.stamenVelX + sForceX * 12.0) * clampedDt;
+          this.stamenVelY += (-14.0 * this.stamenSpringY - 2.6 * this.stamenVelY + sForceY * 12.0) * clampedDt;
+          this.stamenSpringX += this.stamenVelX * clampedDt;
+          this.stamenSpringY += this.stamenVelY * clampedDt;
+
+          if (AssetManager.stamenPivot) {
+            AssetManager.stamenPivot.rotation.x = this.stamenSpringY * 0.22;
+            AssetManager.stamenPivot.rotation.y = this.stamenSpringX * 0.22;
+          }
+
+          // Background leaves gentle breeze sway
+          for (const l of AssetManager.leaves) {
+            const sway = Math.sin(time * 1.15 + l.phase) * 0.035 * effWind;
+            l.mesh.rotation.x = l.baseRot.x + sway;
+            l.mesh.rotation.z = l.baseRot.z + sway * 0.6;
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 9. CAMERA MANAGER & MOBILE/DESKTOP ORBIT CONTROLS
+       * ========================================================================= */
+      const CameraManager = {
+        camera: null,
+        target: new THREE.Vector3(-0.08, -0.06, 0.25),
+        spherical: new THREE.Spherical(6.25, Math.PI * 0.495, -0.04),
+        desiredSpherical: new THREE.Spherical(6.25, Math.PI * 0.495, -0.04),
+        desiredTarget: new THREE.Vector3(-0.08, -0.06, 0.25),
+        autoRotate: false,
+        damping: 0.09,
+
+        presets: {
+          // Matches the exact macro composition of the reference photograph
+          reference: { radius: 6.62, phi: 1.54, theta: -0.035, target: [-0.08, -0.08, 0.25] },
+          stamen:    { radius: 3.15, phi: 1.72, theta: -0.58,  target: [-0.82, -1.12, 1.55] },
+          throat:    { radius: 3.35, phi: 1.48, theta: 0.14,   target: [0.02, 0.02, 0.15] },
+          side:      { radius: 6.65, phi: 1.44, theta: 1.18,   target: [-0.20, -0.30, 0.55] },
+          rear:      { radius: 6.80, phi: 1.50, theta: 2.88,   target: [0.15, -0.15, -0.65] }
+        },
+
+        init(aspect) {
+          // ~44 deg FOV matches natural macro smartphone/portrait lens compression
+          this.camera = new THREE.PerspectiveCamera(44, aspect, 0.08, 90);
+          this.applyPreset('reference', true);
+          this.update(0.016);
+        },
+
+        applyPreset(name, instant = false) {
+          const p = this.presets[name] || this.presets.reference;
+          // Adapt distance slightly for narrow portrait vs wide desktop screens so flower fills frame cleanly
+          const aspect = this.camera ? this.camera.aspect : 1;
+          const aspectBoost = aspect < 0.85 ? (0.85 / Math.max(0.45, aspect)) * 0.92 : 1.0;
+
+          this.desiredSpherical.set(p.radius * aspectBoost, p.phi, p.theta);
+          this.desiredTarget.set(p.target[0], p.target[1], p.target[2]);
+
+          if (instant) {
+            this.spherical.copy(this.desiredSpherical);
+            this.target.copy(this.desiredTarget);
+            this.syncCamera();
+          }
+        },
+
+        orbit(dx, dy) {
+          this.desiredSpherical.theta -= dx * 0.0065;
+          this.desiredSpherical.phi = MathUtil.clamp(this.desiredSpherical.phi - dy * 0.0065, 0.18, Math.PI - 0.18);
+        },
+
+        zoom(delta) {
+          this.desiredSpherical.radius = MathUtil.clamp(this.desiredSpherical.radius * (1 + delta * 0.0011), 2.1, 14.0);
+        },
+
+        pan(dx, dy) {
+          const panSpeed = this.spherical.radius * 0.0014;
+          const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
+          const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1);
+          this.desiredTarget.addScaledVector(right, -dx * panSpeed);
+          this.desiredTarget.addScaledVector(up, dy * panSpeed);
+          this.desiredTarget.clampLength(0, 3.8);
+        },
+
+        syncCamera() {
+          const offset = new THREE.Vector3().setFromSpherical(this.spherical);
+          this.camera.position.copy(this.target).add(offset);
+          this.camera.lookAt(this.target);
+        },
+
+        update(dt) {
+          if (this.autoRotate) {
+            this.desiredSpherical.theta += dt * 0.22;
+          }
+          const k = 1 - Math.pow(1 - this.damping, dt * 60);
+          this.spherical.radius = MathUtil.lerp(this.spherical.radius, this.desiredSpherical.radius, k);
+          this.spherical.phi = MathUtil.lerp(this.spherical.phi, this.desiredSpherical.phi, k);
+          this.spherical.theta = MathUtil.lerp(this.spherical.theta, this.desiredSpherical.theta, k);
+          this.target.lerp(this.desiredTarget, k);
+          this.syncCamera();
+        },
+
+        resize(w, h) {
+          if (!this.camera) return;
+          this.camera.aspect = w / h;
+          this.camera.updateProjectionMatrix();
+        }
+      };
+
+      /* =========================================================================
+       * 10. MOBILE & DESKTOP CONTROLS + INTERACTION SYSTEM (Raycasting)
+       * ========================================================================= */
+      const MobileControls = {
+        pointers: new Map(),
+        isDragging: false,
+        dragMoved: 0,
+        lastX: 0,
+        lastY: 0,
+        lastPinchDist: 0,
+        lastPinchMid: null,
+
+        init(canvas) {
+          canvas.addEventListener('pointerdown', (e) => {
+            canvas.setPointerCapture(e.pointerId);
+            this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+            this.isDragging = true;
+            this.dragMoved = 0;
+            this.lastX = e.clientX;
+            this.lastY = e.clientY;
+            if (this.pointers.size === 2) {
+              this.initPinch();
+            }
+          });
+
+          canvas.addEventListener('pointermove', (e) => {
+            if (!this.pointers.has(e.pointerId)) return;
+            const prev = this.pointers.get(e.pointerId);
+            const dx = e.clientX - prev.x;
+            const dy = e.clientY - prev.y;
+            this.dragMoved += Math.hypot(dx, dy);
+            this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: prev.button });
+
+            if (this.pointers.size === 1) {
+              if (prev.button === 2 || e.shiftKey) {
+                CameraManager.pan(dx, dy);
+              } else {
+                CameraManager.orbit(dx, dy);
+              }
+            } else if (this.pointers.size === 2) {
+              this.handlePinch();
+            }
+          });
+
+          const endPointer = (e) => {
+            const wasSingle = this.pointers.size === 1;
+            this.pointers.delete(e.pointerId);
+            if (wasSingle && this.dragMoved < 6) {
+              InteractionSystem.handleTap(e.clientX, e.clientY);
+            }
+            if (this.pointers.size < 2) {
+              this.lastPinchDist = 0;
+            }
+            if (this.pointers.size === 0) {
+              this.isDragging = false;
+            }
+          };
+
+          canvas.addEventListener('pointerup', endPointer);
+          canvas.addEventListener('pointercancel', endPointer);
+          canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+          canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            CameraManager.zoom(e.deltaY);
+          }, { passive: false });
+        },
+
+        initPinch() {
+          const pts = Array.from(this.pointers.values());
+          this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          this.lastPinchMid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+        },
+
+        handlePinch() {
+          const pts = Array.from(this.pointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
+          if (this.lastPinchDist > 0) {
+            CameraManager.zoom((this.lastPinchDist - dist) * 3.2);
+            CameraManager.pan(mid.x - this.lastPinchMid.x, mid.y - this.lastPinchMid.y);
+          }
+          this.lastPinchDist = dist;
+          this.lastPinchMid = mid;
+        }
+      };
+
+      /* S3D-124: estágios de abertura (morph por pivô) + polinização ilustrativa */
+      const StageSystem = {
+        stage: 1, // 0 = botão fechado, 1 = flor aberta
+        MAX_CLOSE: 1.18, // rad — mantém a ponta da pétala < 90° do eixo (sem atravessar a coluna)
+        closeOffset(p) { const c = 1 - this.stage; return c * c * (3 - 2 * c) * this.MAX_CLOSE * (0.92 + 0.08 * Math.sin(p.phase)); },
+        apply() {
+          const s = this.stage;
+          for (const p of AssetManager.petals) {
+            p.mesh.rotation.x = p.baseRotX + this.closeOffset(p) + p.springPos * 0.24 * s;
+            const k = 0.72 + 0.28 * s;
+            p.mesh.scale.set(k, k, k);
+          }
+          if (AssetManager.stamenPivot) {
+            const k = 0.42 + 0.58 * s;
+            AssetManager.stamenPivot.scale.set(k, k, k);
+          }
+        },
+        set(v) { this.stage = Math.max(0, Math.min(1, v)); this.apply(); },
+        // Verificação de inversão: ângulo da ponta de cada pétala em relação ao eixo da flor (+Z) deve ficar < 90°
+        check() {
+          const out = [], v = new THREE.Vector3(), base = new THREE.Vector3();
+          const save = this.stage;
+          for (const st of [0, 0.25, 0.5, 0.75, 1]) {
+            this.set(st);
+            AssetManager.flowerRoot.updateMatrixWorld(true);
+            let maxTip = 0, minScale = 1;
+            for (const p of AssetManager.petals) {
+              p.mesh.geometry.computeBoundingBox();
+              const bb = p.mesh.geometry.boundingBox;
+              v.set(0, bb.max.y, 0); p.mesh.localToWorld(v);
+              base.set(0, 0, 0); p.pivot.localToWorld(base);
+              AssetManager.flowerRoot.worldToLocal(v); AssetManager.flowerRoot.worldToLocal(base);
+              const dir = v.sub(base).normalize();
+              const ang = Math.acos(Math.max(-1, Math.min(1, dir.z))) * 180 / Math.PI;
+              maxTip = Math.max(maxTip, 90 - ang); // >0 => ponta passou para frente do plano
+              minScale = Math.min(minScale, p.mesh.scale.x);
+            }
+            out.push({ stage: st, tipForwardDeg: +maxTip.toFixed(1), minScale: +minScale.toFixed(2), det: +AssetManager.petals[0].mesh.matrixWorld.determinant().toFixed(4) });
+          }
+          this.set(save);
+          return out;
+        }
+      };
+
+      const PollinationFX = {
+        group: null, beads: [], t: -1,
+        init(scene) {
+          this.group = new THREE.Group();
+          const g = new THREE.SphereGeometry(0.035, 8, 6);
+          const m = new THREE.MeshBasicMaterial({ color: 0xffd25a });
+          for (let i = 0; i < 14; i++) { const b = new THREE.Mesh(g, m); b.visible = false; this.group.add(b); this.beads.push(b); }
+          AssetManager.stamenPivot.add(this.group);
+          AssetManager.geometries.push(g);
+        },
+        start() { this.t = 0; },
+        update(dt) {
+          if (this.t < 0) return;
+          this.t += dt;
+          // Ilustrativo: grãos saem das anteras (meio da coluna) e chegam ao estigma (ponta)
+          const A = new THREE.Vector3(-0.7, -0.95, 1.8), B = new THREE.Vector3(-1.32, -2.08, 2.66);
+          this.beads.forEach((b, i) => {
+            const u = Math.max(0, Math.min(1, (this.t - i * 0.09) / 1.6));
+            b.visible = u > 0 && u < 1;
+            b.position.lerpVectors(A, B, u);
+            b.position.z += Math.sin(u * Math.PI) * 0.5;
+            b.position.x += Math.sin(u * Math.PI) * 0.25 * ((i % 2) ? 1 : -1);
+          });
+          if (this.t > 3.0) { this.t = -1; this.beads.forEach(b => b.visible = false); }
+        }
+      };
+
+      const InteractionSystem = {
+        raycaster: new THREE.Raycaster(),
+        ndc: new THREE.Vector2(),
+        tooltipTimer: null,
+
+        handleTap(clientX, clientY) {
+          this.ndc.x = (clientX / window.innerWidth) * 2 - 1;
+          this.ndc.y = -(clientY / window.innerHeight) * 2 + 1;
+          this.raycaster.setFromCamera(this.ndc, CameraManager.camera);
+          const hits = this.raycaster.intersectObjects(AssetManager.interactiveMeshes, false);
+
+          if (hits.length > 0) {
+            const data = hits[0].object.userData;
+            if (data.part === 'petal') {
+              PhysicsSystem.pokePetal(data.index, 0.95);
+              AudioSystem.playRustle(0.35);
+            } else if (data.part === 'stamen' || data.part === 'anthers') {
+              PhysicsSystem.pokeStamen(1.1);
+              AudioSystem.playRustle(0.22);
+            } else {
+              PhysicsSystem.triggerGust(0.45);
+            }
+            if (data.title) {
+              this.showTooltip(data.title, data.desc);
+            }
+            if (window.__s3dKit) {
+              const map = { petal: 'petal', stamen: 'column', anthers: 'anthers', stigma: 'stigma', calyx: 'calyx', throat: 'throat' };
+              if (map[data.part]) window.__s3dKit.goal(map[data.part]);
+            }
+          }
+        },
+
+        showTooltip(title, desc) {
+          const el = document.getElementById('anatomy-tooltip');
+          document.getElementById('tooltip-title').textContent = title;
+          document.getElementById('tooltip-desc').textContent = desc;
+          el.classList.add('visible');
+          clearTimeout(this.tooltipTimer);
+          this.tooltipTimer = setTimeout(() => el.classList.remove('visible'), 4200);
+        }
+      };
+
+      /* =========================================================================
+       * 11. AUDIO SYSTEM (Procedural Web Audio API — Soft Garden Breeze & Rustle)
+       * ========================================================================= */
+      const AudioSystem = {
+        ctx: null,
+        masterGain: null,
+        windFilter: null,
+        active: false,
+        volume: 0.35,
+
+        toggle() {
+          if (!this.active) {
+            this.start();
+          } else {
+            this.stop();
+          }
+          return this.active;
+        },
+
+        start() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              this.ctx = new AudioCtx();
+
+              this.masterGain = this.ctx.createGain();
+              this.masterGain.gain.value = 0.0001;
+              this.masterGain.connect(this.ctx.destination);
+
+              // Pink-ish filtered noise for gentle garden breeze
+              const bufSize = this.ctx.sampleRate * 3;
+              const buffer = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+              const data = buffer.getChannelData(0);
+              let b0 = 0, b1 = 0, b2 = 0;
+              for (let i = 0; i < bufSize; i++) {
+                const white = Math.random() * 2 - 1;
+                b0 = 0.997 * b0 + white * 0.029;
+                b1 = 0.985 * b1 + white * 0.032;
+                b2 = 0.950 * b2 + white * 0.048;
+                data[i] = (b0 + b1 + b2) * 0.32;
+              }
+
+              const src = this.ctx.createBufferSource();
+              src.buffer = buffer;
+              src.loop = true;
+
+              this.windFilter = this.ctx.createBiquadFilter();
+              this.windFilter.type = 'bandpass';
+              this.windFilter.frequency.value = 340;
+              this.windFilter.Q.value = 0.9;
+
+              src.connect(this.windFilter);
+              this.windFilter.connect(this.masterGain);
+              src.start();
+            }
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+            this.active = true;
+            this.sync();
+          } catch (e) {
+            this.active = false;
+          }
+        },
+
+        stop() {
+          if (this.ctx && this.masterGain) {
+            this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.25);
+          }
+          this.active = false;
+        },
+
+        setVolume(v) {
+          this.volume = v;
+          this.sync();
+        },
+
+        sync() {
+          if (!this.ctx || this.ctx.state === 'closed' || !this.masterGain) return;
+          const audible = this.active && !document.hidden && !window.__SANGI_MUTED__ && !window.__SANGI_PAUSED__ && !(typeof AnimationSystem !== 'undefined' && AnimationSystem.paused);
+          this.masterGain.gain.setTargetAtTime(audible ? this.volume * 0.5 : 0.0001, this.ctx.currentTime, 0.18);
+        },
+
+        update(windEnergy) {
+          if (!this.active || !this.windFilter || !this.ctx) return;
+          const freq = 260 + windEnergy * 280;
+          this.windFilter.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.25);
+        },
+
+        playRustle(intensity = 0.3) {
+          if (!this.active || !this.ctx) return;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520 + Math.random() * 140, this.ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(240, this.ctx.currentTime + 0.18);
+          g.gain.setValueAtTime(0.001, this.ctx.currentTime);
+          g.gain.linearRampToValueAtTime(intensity * this.volume * 0.18, this.ctx.currentTime + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.22);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.24);
+        }
+      };
+
+      /* =========================================================================
+       * 12. QUALITY MANAGER & PERFORMANCE MONITOR (4 Profiles + Auto Adaptive)
+       * ========================================================================= */
+      const QualityManager = {
+        mode: 'auto',
+        effective: 'high',
+        profiles: {
+          low:    { label: 'Baixo', dpr: 1.0,  shadows: false, shadowMap: 512,  particles: 0.25, vignette: 0.6 },
+          medium: { label: 'Médio', dpr: 1.25, shadows: true,  shadowMap: 512,  particles: 0.60, vignette: 0.85 },
+          high:   { label: 'Alto',  dpr: 1.75, shadows: true,  shadowMap: 1024, particles: 0.85, vignette: 1.0 },
+          ultra:  { label: 'Ultra', dpr: 2.0,  shadows: true,  shadowMap: 2048, particles: 1.00, vignette: 1.0 }
+        },
+
+        apply(mode, renderer) {
+          this.mode = mode;
+          if (mode === 'auto') {
+            const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768;
+            this.effective = isMobile ? 'medium' : 'high';
+          } else {
+            this.effective = mode;
+          }
+          this.applyEffective(renderer);
+        },
+
+        applyEffective(renderer) {
+          const p = this.profiles[this.effective];
+          const maxDpr = Math.min(window.devicePixelRatio || 1, p.dpr);
+          renderer.setPixelRatio(maxDpr);
+          renderer.shadowMap.enabled = p.shadows;
+          LightingSystem.setShadowQuality(p.shadows, p.shadowMap);
+          ParticleSystem.setDensity(p.particles);
+          document.getElementById('vignette-overlay').style.opacity = String(p.vignette);
+          document.getElementById('quality-active-tag').textContent =
+            this.mode === 'auto' ? `Auto (${p.label})` : p.label;
+        },
+
+        stepAuto(avgFps, renderer) {
+          if (this.mode !== 'auto') return;
+          if (avgFps < 28 && this.effective !== 'low') {
+            this.effective = this.effective === 'ultra' ? 'high' : (this.effective === 'high' ? 'medium' : 'low');
+            this.applyEffective(renderer);
+          } else if (avgFps > 56 && this.effective === 'medium') {
+            this.effective = 'high';
+            this.applyEffective(renderer);
+          }
+        }
+      };
+
+      const PerformanceMonitor = {
+        frames: 0,
+        lastCheck: performance.now(),
+        fps: 60,
+
+        tick(renderer) {
+          this.frames++;
+          const now = performance.now();
+          if (now - this.lastCheck >= 1000) {
+            this.fps = Math.round((this.frames * 1000) / (now - this.lastCheck));
+            this.frames = 0;
+            this.lastCheck = now;
+
+            const info = renderer.info.render;
+            document.getElementById('perf-fps').textContent = String(this.fps);
+            document.getElementById('perf-calls').textContent = String(info.calls);
+            document.getElementById('perf-tris').textContent = info.triangles > 999
+              ? `${(info.triangles / 1000).toFixed(1)}k`
+              : String(info.triangles);
+
+            QualityManager.stepAuto(this.fps, renderer);
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 13. POST-PROCESSING & RENDERER CONFIGURATION
+       * ========================================================================= */
+      const PostProcessingSystem = {
+        exposure: 1.08,
+        configure(renderer) {
+          renderer.outputEncoding = THREE.sRGBEncoding;
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = this.exposure;
+          renderer.physicallyCorrectLights = true;
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        },
+        setExposure(val, renderer) {
+          this.exposure = val;
+          renderer.toneMappingExposure = val;
+        }
+      };
+
+      /* =========================================================================
+       * 14. UI MANAGER (Controls, Comparison Slider, Capture, Fullscreen, Keys)
+       * ========================================================================= */
+      const UIManager = {
+        compareActive: false,
+        compareRatio: 0.5,
+        toastTimer: null,
+
+        showToast(msg) {
+          const t = document.getElementById('toast');
+          t.textContent = msg;
+          t.classList.add('show');
+          clearTimeout(this.toastTimer);
+          this.toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+        },
+
+        init(renderer) {
+          // Camera preset buttons
+          document.querySelectorAll('#camera-dock .dock-btn[data-cam]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              document.querySelectorAll('#camera-dock .dock-btn[data-cam]').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+              CameraManager.applyPreset(btn.dataset.cam, false);
+            });
+          });
+
+          // Reset camera to reference
+          const resetCam = () => {
+            document.querySelectorAll('#camera-dock .dock-btn[data-cam]').forEach(b => {
+              b.classList.toggle('active', b.dataset.cam === 'reference');
+            });
+            CameraManager.applyPreset('reference', false);
+            this.showToast('Enquadramento da foto original restaurado');
+          };
+          document.getElementById('btn-reset-cam').addEventListener('click', resetCam);
+
+          // Gust trigger
+          document.getElementById('btn-gust').addEventListener('click', () => {
+            PhysicsSystem.triggerGust(1.2);
+            AudioSystem.playRustle(0.5);
+          });
+
+          // Reference Comparison Split Toggle
+          const compareLayer = document.getElementById('compare-layer');
+          const compareBtn = document.getElementById('btn-compare');
+          const toggleCompare = () => {
+            this.compareActive = !this.compareActive;
+            compareLayer.classList.toggle('active', this.compareActive);
+            compareBtn.classList.toggle('active', this.compareActive);
+            if (this.compareActive) {
+              CameraManager.applyPreset('reference', false);
+              this.showToast('Arraste a barra dourada para comparar 2D vs 3D');
+            }
+          };
+          compareBtn.addEventListener('click', toggleCompare);
+
+          // Draggable split divider
+          const divider = document.getElementById('compare-divider');
+          const clip = document.getElementById('compare-clip');
+          let draggingDivider = false;
+          const setSplit = (clientX) => {
+            this.compareRatio = MathUtil.clamp(clientX / window.innerWidth, 0.05, 0.95);
+            const pct = (this.compareRatio * 100).toFixed(2);
+            divider.style.left = `${pct}%`;
+            clip.style.clipPath = `inset(0 ${(100 - this.compareRatio * 100).toFixed(2)}% 0 0)`;
+          };
+          divider.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            draggingDivider = true;
+            divider.setPointerCapture(e.pointerId);
+          });
+          divider.addEventListener('pointermove', (e) => {
+            if (!draggingDivider) return;
+            e.stopPropagation();
+            setSplit(e.clientX);
+          });
+          divider.addEventListener('pointerup', (e) => {
+            draggingDivider = false;
+            divider.releasePointerCapture(e.pointerId);
+          });
+
+          // Audio toggle
+          const audioBtn = document.getElementById('btn-audio');
+          audioBtn.addEventListener('click', () => {
+            const on = AudioSystem.toggle();
+            audioBtn.classList.toggle('active', on);
+            this.showToast(on ? 'Áudio ambiente ativado' : 'Áudio silenciado');
+          });
+
+          // Screenshot PNG capture
+          document.getElementById('btn-capture').addEventListener('click', () => {
+            try {
+              SceneManager.renderOnce();
+              const url = renderer.domElement.toDataURL('image/png');
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'hibisco-3d-reconstrucao.png';
+              a.click();
+              this.showToast('Captura PNG salva');
+            } catch (e) {
+              this.showToast('Não foi possível salvar a captura');
+            }
+          });
+
+          // Contemplation mode
+          const toggleContemplate = () => {
+            document.body.classList.toggle('contemplation-mode');
+            document.getElementById('settings-drawer').classList.remove('open');
+          };
+          document.getElementById('btn-contemplate').addEventListener('click', toggleContemplate);
+          document.getElementById('exit-contemplation').addEventListener('click', toggleContemplate);
+
+          // Fullscreen
+          document.getElementById('btn-fullscreen').addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+              document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+              document.exitFullscreen && document.exitFullscreen().catch(() => {});
+            }
+          });
+
+          // Settings drawer
+          const drawer = document.getElementById('settings-drawer');
+          const positionDrawer = () => {
+            const topbar = document.querySelector('.top-bar').getBoundingClientRect();
+            drawer.style.setProperty('--settings-top', Math.ceil(topbar.bottom + 8) + 'px');
+          };
+          window.addEventListener('resize', positionDrawer);
+          positionDrawer();
+          const settingsBtn = document.getElementById('btn-settings');
+          settingsBtn.addEventListener('click', () => {
+            positionDrawer();
+            const open = drawer.classList.toggle('open');
+            settingsBtn.classList.toggle('active', open);
+          });
+
+          // Quality profile segmented control
+          document.querySelectorAll('#quality-group .seg-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              document.querySelectorAll('#quality-group .seg-btn').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+              QualityManager.apply(btn.dataset.q, renderer);
+            });
+          });
+
+          // Lighting preset segmented control
+          document.querySelectorAll('#lighting-group .seg-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              document.querySelectorAll('#lighting-group .seg-btn').forEach(b => b.classList.remove('active'));
+              btn.classList.add('active');
+              LightingSystem.setPreset(btn.dataset.light);
+            });
+          });
+
+          // Sliders
+          const expSlider = document.getElementById('slider-exposure');
+          expSlider.addEventListener('input', () => {
+            const v = parseFloat(expSlider.value);
+            document.getElementById('val-exposure').textContent = v.toFixed(2);
+            PostProcessingSystem.setExposure(v, renderer);
+          });
+
+          const windSlider = document.getElementById('slider-wind');
+          windSlider.addEventListener('input', () => {
+            const v = parseFloat(windSlider.value);
+            document.getElementById('val-wind').textContent = `${Math.round(v * 100)}%`;
+            PhysicsSystem.windStrength = v;
+          });
+
+          const volSlider = document.getElementById('slider-vol');
+          volSlider.addEventListener('input', () => {
+            const v = parseFloat(volSlider.value);
+            document.getElementById('val-vol').textContent = `${Math.round(v * 100)}%`;
+            AudioSystem.setVolume(v);
+          });
+
+          // Toggles
+          const partSwitch = document.getElementById('toggle-particles');
+          partSwitch.addEventListener('click', () => {
+            const on = partSwitch.classList.toggle('on');
+            partSwitch.setAttribute('aria-pressed', String(on));
+            ParticleSystem.setVisible(on);
+          });
+
+          const autoSwitch = document.getElementById('toggle-autorotate');
+          autoSwitch.addEventListener('click', () => {
+            const on = autoSwitch.classList.toggle('on');
+            autoSwitch.setAttribute('aria-pressed', String(on));
+            CameraManager.autoRotate = on;
+          });
+
+          // Help modal
+          const helpModal = document.getElementById('help-modal');
+          document.getElementById('btn-help').addEventListener('click', () => helpModal.classList.add('open'));
+          document.getElementById('btn-close-help').addEventListener('click', () => helpModal.classList.remove('open'));
+          helpModal.addEventListener('click', (e) => {
+            if (e.target === helpModal) helpModal.classList.remove('open');
+          });
+
+          // Keyboard shortcuts
+          window.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+            const k = e.key.toLowerCase();
+            if (k === 'r') resetCam();
+            else if (k === 'c') toggleCompare();
+            else if (k === 'h') toggleContemplate();
+            else if (k === 'm') audioBtn.click();
+            else if (k === 'f') document.getElementById('btn-fullscreen').click();
+            else if (k === 'p') document.getElementById('btn-capture').click();
+            else if (e.code === 'Space') {
+              e.preventDefault();
+              PhysicsSystem.triggerGust(1.1);
+            } else if (k === 'escape') {
+              helpModal.classList.remove('open');
+              drawer.classList.remove('open');
+              settingsBtn.classList.remove('active');
+            }
+          });
+        }
+      };
+
+      /* =========================================================================
+       * 15. ANIMATION SYSTEM & SCENE MANAGER (Lifecycle, Pause on Hidden, Context Loss)
+       * ========================================================================= */
+      const AnimationSystem = {
+        rafId: null,
+        paused: false,
+        lastTime: 0,
+        elapsed: 0,
+
+        start() {
+          if (this.rafId) cancelAnimationFrame(this.rafId);
+          this.lastTime = performance.now();
+          const loop = (now) => {
+            this.rafId = requestAnimationFrame(loop);
+            const dt = Math.min((now - this.lastTime) * 0.001, 0.05);
+            this.lastTime = now;
+            if (this.paused || document.hidden || window.__SANGI_PAUSED__) return;
+            this.elapsed += dt;
+
+            if (window.__s3dKit) window.__s3dKit.frame();
+            PhysicsSystem.step(dt, this.elapsed);
+            PollinationFX.update(dt);
+            ParticleSystem.update(this.elapsed, PhysicsSystem.windStrength + PhysicsSystem.gustEnergy);
+            CameraManager.update(dt);
+            AudioSystem.update(PhysicsSystem.windStrength + PhysicsSystem.gustEnergy);
+            SceneManager.renderOnce();
+            PerformanceMonitor.tick(SceneManager.renderer);
+          };
+          this.rafId = requestAnimationFrame(loop);
+        },
+
+        stop() {
+          if (this.rafId) cancelAnimationFrame(this.rafId);
+          this.rafId = null;
+        }
+      };
+
+      const SceneManager = {
+        scene: null,
+        renderer: null,
+
+        init() {
+          const canvas = document.getElementById('webgl-canvas');
+          this.scene = new THREE.Scene();
+
+          this.renderer = (globalThis.JardimEstudo?.attach ?? (renderer => renderer))(new THREE.WebGLRenderer({
+            canvas,
+            antialias: true,
+            alpha: false,
+            powerPreference: 'high-performance',
+            preserveDrawingBuffer: true
+          }));
+
+          this.renderer.setSize(window.innerWidth, window.innerHeight);
+          PostProcessingSystem.configure(this.renderer);
+
+          CameraManager.init(window.innerWidth / window.innerHeight);
+          EnvironmentSystem.init(this.scene, this.renderer);
+          LightingSystem.init(this.scene);
+
+          const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || window.innerWidth < 768;
+          AssetManager.buildScene(this.scene, isMobile ? 32 : 44, isMobile ? 384 : 512);
+          ParticleSystem.init(this.scene, isMobile ? 80 : 140);
+
+          QualityManager.apply('auto', this.renderer);
+          MobileControls.init(canvas);
+          UIManager.init(this.renderer);
+
+          // Resize handler
+          window.addEventListener('resize', () => {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            CameraManager.resize(w, h);
+            this.renderer.setSize(w, h);
+          });
+
+          // Suspend rendering when tab is hidden to save battery/GPU
+          document.addEventListener('visibilitychange', () => {
+            AudioSystem.sync();
+            if (!document.hidden) AnimationSystem.lastTime = performance.now();
+          });
+
+          // WebGL context loss recovery
+          canvas.addEventListener('webglcontextlost', (e) => {
+            e.preventDefault();
+            AnimationSystem.paused = true;
+            UIManager.showToast('Contexto WebGL pausado — tentando recuperar...');
+          });
+          canvas.addEventListener('webglcontextrestored', () => {
+            AnimationSystem.paused = false;
+            UIManager.showToast('Contexto WebGL restaurado');
+          });
+
+          for (const event of ['pause', 'resume', 'mute']) {
+            window.addEventListener('sangi:' + event, () => AudioSystem.sync());
+          }
+          // S3D-124: estágio, polinização e kit comum (diário, pausa do usuário, QA)
+          PollinationFX.init(this.scene);
+          const stageEl = document.getElementById('slider-stage');
+          let stageMin = 1;
+          stageEl.addEventListener('input', () => {
+            StageSystem.set(+stageEl.value / 100);
+            stageMin = Math.min(stageMin, StageSystem.stage);
+            if (stageMin <= 0.05 && StageSystem.stage >= 0.95 && window.__s3dKit) window.__s3dKit.goal('stages', '<b>Do botão à flor.</b> As pétalas se dobram sobre a coluna no botão e se abrem sem se cruzar.');
+          });
+          document.getElementById('btn-pollinate').addEventListener('click', () => {
+            PollinationFX.start();
+            if (window.__s3dKit) window.__s3dKit.goal('pollination', '<b>Polinização (ilustrativa).</b> Pólen das anteras chega aos 5 lobos do estigma na ponta da coluna — no jardim, por abelhas e beija-flores.');
+          });
+          document.getElementById('btn-capture').addEventListener('click', () => { if (window.__s3dKit) window.__s3dKit.goal('photo'); });
+          window.__s3dKit = S3DKit.create({
+            id: 's3d124', title: 'Hibisco (Hibiscus rosa-sinensis)', photoName: 'hibisco',
+            noQuality: true, noPhoto: true, side: 'left', top: 'calc(max(12px, env(safe-area-inset-top)) + 64px)',
+            tutorial: [
+              'Um hibisco em macro. Arraste para girar; pinça ou scroll para aproximar. Toque nas partes para ver o nome.',
+              'Use <b>Abertura</b> para ir do botão à flor aberta e <b>Polinização</b> para ver o caminho do pólen (ilustrativo).',
+              'Complete o <b>Diário de campo</b> identificando as estruturas. Sem tempo, sem pontuação.'
+            ],
+            goals: [
+              { id: 'petal', label: 'Toque numa pétala' },
+              { id: 'column', label: 'Identifique a coluna estaminal' },
+              { id: 'anthers', label: 'Encontre as anteras com pólen' },
+              { id: 'calyx', label: 'Veja o cálice (vista traseira)' },
+              { id: 'stages', label: 'Feche e reabra a flor' },
+              { id: 'pollination', label: 'Veja a polinização ilustrativa' },
+              { id: 'photo', label: 'Capture uma imagem' }
+            ],
+            canvas: () => this.renderer.domElement,
+            render: () => this.renderOnce(),
+            rendererInfo: () => this.renderer.info,
+            setPaused: (pp) => { AnimationSystem.paused = pp; AnimationSystem.lastTime = performance.now(); AudioSystem.sync(); },
+            applyQuality: (lvl) => QualityManager.apply(lvl === 'balanced' ? 'medium' : lvl, this.renderer),
+            onReset: () => { document.getElementById('btn-reset-cam').click(); stageEl.value = 100; StageSystem.set(1); },
+            qa: {
+              setStage: (v) => StageSystem.set(v),
+              stageCheck: () => StageSystem.check(),
+              parts: () => [...new Set(AssetManager.interactiveMeshes.map(m => m.userData.part))],
+              titles: () => [...new Set(AssetManager.interactiveMeshes.map(m => m.userData.title).filter(Boolean))]
+            }
+          });
+          window.addEventListener('sangi:reset', () => document.getElementById('btn-reset-cam').click());
+          window.addEventListener('sangi:quality', event => {
+            const quality = event.detail?.quality;
+            if (Object.hasOwn(QualityManager.profiles, quality) || quality === 'auto') {
+              QualityManager.apply(quality, this.renderer);
+            }
+          });
+          window.addEventListener('sangi:dispose', () => {
+            AnimationSystem.stop();
+            AudioSystem.ctx?.close().catch(() => {});
+            AssetManager.disposeAll();
+            MaterialFactory.disposeAll();
+            TextureGenerator.disposeAll();
+            EnvironmentSystem.dispose();
+            ParticleSystem.dispose();
+            this.renderer.dispose();
+          }, { once: true });
+
+          // Render first frame immediately and reveal scene
+          this.renderOnce();
+          AnimationSystem.start();
+
+          setTimeout(() => {
+            document.getElementById('loading-screen').classList.add('hidden');
+          }, 260);
+        },
+
+        renderOnce() {
+          this.renderer.render(this.scene, CameraManager.camera);
+        }
+      };
+
+      window.addEventListener('load', () => {
+        try {
+          SceneManager.init();
+        } catch (error) {
+          const status = document.getElementById('loader-status');
+          status.textContent = 'O hibisco precisa de um navegador com WebGL disponível.';
+          const back = document.createElement('a');
+          back.href = '/';
+          back.textContent = 'Voltar ao catálogo';
+          back.style.color = 'var(--accent)';
+          status.after(back);
+          console.error(error);
+        }
+      }, { once: true });
+    })();
+  </script>
+</body>
+</html>

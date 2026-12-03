@@ -1,0 +1,13 @@
+{
+  "scene": "S3D-123 Cóleus · Jardim em detalhe",
+  "note": "Somente assets novos desta rodada; todos procedurais em runtime, sem arquivos externos.",
+  "license": "projeto Sangi3D",
+  "assets_new": [
+    {
+      "id": "coleus.cultivars",
+      "role": "mapas de cor por cultivar",
+      "type": "CanvasTexture 384²(mobile)/768²",
+      "count": "2 por cultivar, sob demanda"
+    }
+  ]
+}

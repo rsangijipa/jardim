@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A Folha — Atlas Botânico</title>
+<meta name="description" content="Atlas botânico interativo: uma única folha reconstruída em 3D com nervuras procedurais, translucidez em contraluz, estômatos, gotas e envelhecimento.">
+<style>
+:root{
+  --paper:#f2ede2; --paper-2:#e7e0d1; --ink:#221f19; --ink-soft:#6a6353;
+  --green:#3d6b35; --rust:#a2532b; --rule:rgba(34,31,25,.18); --rule-soft:rgba(34,31,25,.10);
+  --panel:rgba(246,242,233,.90); --panel-solid:#f6f2e9;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --radius:2px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:13.5px/1.5 var(--sans);
+  -webkit-font-smoothing:antialiased;overscroll-behavior:none}
+[hidden]{display:none!important}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+button,select,input{font:inherit;color:inherit}
+button{background:none;border:0}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--rust);outline-offset:2px}
+.vignette{position:fixed;inset:0;pointer-events:none;z-index:5;
+  background:radial-gradient(120% 90% at 50% 42%,rgba(255,252,246,0) 42%,rgba(70,62,48,.16) 100%)}
+
+.hud{position:fixed;z-index:10}
+
+#plate{top:20px;left:22px;max-width:min(40ch,60vw);pointer-events:none;text-shadow:0 1px 4px rgba(246,242,233,.95),0 0 16px rgba(246,242,233,.75)}
+#plate .kicker{font-size:9.5px;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-soft)}
+#plate .rule{height:1px;background:var(--rule);margin:8px 0 9px}
+#plate h1{font-family:var(--serif);font-weight:400;font-size:clamp(21px,3vw,33px);line-height:1.05;letter-spacing:.005em}
+#plate h1 em{font-style:italic;color:var(--green)}
+#plate p{font-size:11.5px;color:var(--ink-soft);max-width:36ch;margin-top:6px}
+#plate .latin{font-family:var(--serif);font-style:italic;font-size:12.5px;color:var(--ink-soft)}
+
+#panel{top:20px;right:20px;width:252px;background:var(--panel);border:1px solid var(--rule);
+  border-radius:var(--radius);padding:14px;backdrop-filter:blur(7px);box-shadow:0 16px 40px rgba(60,52,38,.14)}
+#panel h2{font-size:9px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-soft);font-weight:600;margin:13px 0 7px}
+#panel h2:first-child{margin-top:0}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.btn{flex:1 1 0;min-width:0;min-height:34px;padding:7px 8px;border:1px solid var(--rule);border-radius:var(--radius);
+  background:rgba(255,255,255,.5);font-size:11px;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;
+  transition:background .18s ease,border-color .18s ease}
+.btn:hover{background:rgba(61,107,53,.10)}
+.btn[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#f7f4ec}
+.btn.wide{flex:1 1 100%}
+.row.estado .btn{font-size:9px;letter-spacing:.02em;padding:8px 2px}
+label.ctl{display:block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-soft);margin:11px 0 3px}
+label.ctl b{float:right;font-family:var(--mono);font-size:10px;color:var(--ink);letter-spacing:0;text-transform:none}
+input[type=range]{width:100%;height:26px;accent-color:var(--green)}
+.hint{font-size:10.5px;color:var(--ink-soft);line-height:1.5;margin-top:9px;padding-top:9px;border-top:1px solid var(--rule-soft)}
+kbd{font-family:var(--mono);font-size:10px;border:1px solid var(--rule);border-radius:3px;padding:0 3px;background:rgba(255,255,255,.6)}
+
+#readouts{left:22px;bottom:20px;display:flex;flex-direction:column;gap:7px;pointer-events:none;
+  background:rgba(246,242,233,.72);border:1px solid var(--rule-soft);border-radius:var(--radius);padding:8px 10px}
+#scale{display:flex;align-items:center;gap:9px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft)}
+#scaleTxt{text-transform:none;letter-spacing:.06em}
+#scaleBar{height:7px;border-left:1px solid var(--ink);border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);transition:width .12s linear}
+#mag{font-family:var(--mono);font-size:11px;color:var(--ink)}
+#mag b{color:var(--green)}
+
+#labels{position:fixed;inset:0;pointer-events:none;z-index:8}
+#lines{position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;transform:translateY(-50%);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;
+  color:var(--ink);white-space:nowrap;background:rgba(246,242,233,.82);border-bottom:1px solid var(--ink);
+  padding:1px 5px 2px;opacity:0;transition:opacity .35s ease}
+.tag.show{opacity:1}
+.tag i{font-style:normal;font-family:var(--mono);font-size:9px;color:var(--rust);margin-left:5px}
+
+#lupa{position:absolute;right:290px;bottom:26px;width:236px;height:236px;border-radius:50%;
+  border:1px solid var(--rule);box-shadow:0 14px 34px rgba(50,44,32,.22),inset 0 0 0 6px rgba(246,242,233,.55);
+  pointer-events:none;opacity:0;transition:opacity .3s ease;z-index:9}
+#lupa.on{opacity:1}
+#lupaTag{position:absolute;right:290px;bottom:26px;width:236px;text-align:center;transform:translateY(-6px);
+  font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-soft);opacity:0;transition:opacity .3s ease;z-index:9}
+#lupa.on + #lupaTag{opacity:1}
+
+#sheet{display:none}
+#overlay{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:var(--paper);
+  transition:opacity .7s ease;text-align:center;padding:24px}
+#overlay .wrap{max-width:44ch}
+#overlay h2{font-family:var(--serif);font-weight:400;font-size:24px;margin-bottom:8px}
+#overlay p{font-size:12px;color:var(--ink-soft)}
+#overlay .bar{width:180px;height:2px;background:var(--rule);margin:16px auto 0;overflow:hidden}
+#overlay .bar i{display:block;height:100%;width:30%;background:var(--green);animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
+#erro{position:fixed;inset:0;z-index:40;display:none;place-items:center;background:var(--paper);padding:28px;text-align:center}
+#erro .wrap{max-width:46ch}
+#erro h2{font-family:var(--serif);font-weight:400;font-size:22px;margin-bottom:10px}
+#erro p{font-size:12.5px;line-height:1.6;color:var(--ink-soft)}
+#erro button{margin-top:16px;border:1px solid var(--rule);padding:9px 16px;border-radius:var(--radius);cursor:pointer;background:#fff}
+
+@media (prefers-reduced-motion:reduce){ #overlay .bar i{animation:none} }
+@media (max-width:860px){
+  #panel{top:auto;left:10px;right:10px;bottom:10px;width:auto;max-height:52vh;overflow:auto;
+    transform:translateY(calc(100% + 16px));transition:transform .28s ease}
+  #panel.open{transform:none}
+  #panelToggle{display:flex!important;position:fixed;right:12px;bottom:12px;z-index:14;min-height:44px;
+    align-items:center;gap:8px;padding:0 16px;border-radius:99px;background:var(--green);color:#f7f4ec;
+    border:1px solid var(--green);font-size:11px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  #readouts{bottom:76px;top:auto;left:14px}
+  #lupa,#lupaTag{width:132px;height:132px;right:14px}
+  #lupa{bottom:132px}#lupaTag{bottom:132px}
+  #plate{max-width:70vw}
+  .btn{min-height:44px}
+}
+#panelToggle{display:none}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Modelo tridimensional interativo de uma única folha: nervuras, epiderme, estômatos e gotas de água"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="hud" id="plate">
+  <div class="kicker">Atlas Botânico · Estampa 01</div>
+  <div class="rule"></div>
+  <h1>A Folha<em>,</em> em detalhe</h1>
+  <p class="latin">Lamina foliar — estudo morfológico e óptico</p>
+  <p>Nervuras ramificadas, epiderme celular, estômatos na face inferior, translucidez em contraluz e o ciclo verde&nbsp;→&nbsp;envelhecido&nbsp;→&nbsp;seco. Arraste para girar, roda para aproximar.</p>
+</header>
+
+<button id="panelToggle" aria-expanded="false" aria-controls="panel">Painel</button>
+
+<aside class="hud" id="panel" role="group" aria-label="Controles do atlas">
+  <h2>Face</h2>
+  <div class="row">
+    <button class="btn" id="fSuperior" aria-pressed="true">Superior</button>
+    <button class="btn" id="fInferior" aria-pressed="false">Inferior</button>
+  </div>
+  <h2>Estado da folha</h2>
+  <div class="row estado">
+    <button class="btn" data-state="0" aria-pressed="true">Verde</button>
+    <button class="btn" data-state="1" aria-pressed="false">Envelhecida</button>
+    <button class="btn" data-state="2" aria-pressed="false">Seca</button>
+  </div>
+  <h2>Modos</h2>
+  <div class="row">
+    <button class="btn" id="mMicro" aria-pressed="false">Microscópico</button>
+    <button class="btn" id="mFluxo" aria-pressed="false">Transporte</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="mGota" aria-pressed="true">Gotas</button>
+    <button class="btn" id="mChuva">Chuva</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="mLupa" aria-pressed="true">Lupa</button>
+    <button class="btn" id="mLimpar">Limpar</button>
+  </div>
+  <h2>Parâmetros</h2>
+  <label class="ctl" for="rVento">Vento <b id="vVento">0.35</b></label>
+  <input type="range" id="rVento" min="0" max="100" value="35">
+  <label class="ctl" for="rSol">Luz solar (azimute) <b id="vSol">−35°</b></label>
+  <input type="range" id="rSol" min="-180" max="180" value="-35">
+  <label class="ctl" for="rTrans">Translucidez <b id="vTrans">1.0</b></label>
+  <input type="range" id="rTrans" min="0" max="200" value="100">
+  <h2>Atlas</h2>
+  <div class="row">
+    <button class="btn" id="mEtiq" aria-pressed="true">Etiquetas</button>
+    <button class="btn" id="mContem" aria-pressed="false">Contemplar</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="mReset">Reiniciar vista</button>
+  </div>
+  <p class="hint">Toque na folha para depositar uma gota. Teclas: <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> estados · <kbd>F</kbd> face · <kbd>T</kbd> transporte · <kbd>L</kbd> etiquetas · <kbd>C</kbd> contemplar · <kbd>R</kbd> reiniciar</p>
+</aside>
+
+<div class="hud" id="readouts" aria-hidden="false">
+  <div id="mag">Ampliação <b>×1,0</b></div>
+  <div id="scale"><div id="scaleBar" style="width:90px"></div><span id="scaleTxt">10 mm</span></div>
+</div>
+
+<div id="labels" aria-hidden="true"><svg id="lines"></svg></div>
+<div id="lupa" aria-hidden="true"></div>
+<div id="lupaTag" aria-hidden="true">Lupa ×6</div>
+
+<div id="overlay"><div class="wrap">
+  <h2>A Folha</h2>
+  <p>Tecendo nervuras procedurais, epiderme e tecidos translúcidos…</p>
+  <div class="bar"><i></i></div>
+</div></div>
+
+<div id="erro" role="alertdialog" aria-modal="true"><div class="wrap">
+  <h2>Não foi possível carregar a cena</h2>
+  <p id="erroTxt"></p>
+  <button id="erroBtn">Tentar novamente</button>
+</div></div>
+
+<script type="importmap">
+{"imports":{
+  "three":"/Sistema/shared/vendor/three.module.js",
+  "three/addons/":"/Sistema/shared/vendor/addons/"
+}}
+</script>
+
+<script type="module">
+window.__erros=[];
+addEventListener('error',e=>window.__erros.push(String(e.message||e.error||'error')));
+addEventListener('unhandledrejection',e=>window.__erros.push('rejection: '+String(e.reason&&e.reason.message||e.reason)));
+const _ce=console.error.bind(console);console.error=(...a)=>{window.__erros.push(a.map(String).join(' '));_ce(...a);};
+
+const erroEl=document.getElementById('erro');
+function falha(msg){document.getElementById('erroTxt').textContent=msg;erroEl.style.display='grid';}
+document.getElementById('erroBtn').onclick=()=>location.reload();
+
+let THREE,OrbitControls,RoomEnvironment;
+try{
+  THREE=await import('three');
+  ({OrbitControls}=await import('three/addons/controls/OrbitControls.js'));
+  ({RoomEnvironment}=await import('three/addons/environments/RoomEnvironment.js'));
+}catch(e){
+  falha('A biblioteca Three.js não pôde ser baixada. A página precisa de internet apenas para buscar a biblioteca; a cena não baixa nenhum outro arquivo.');
+  throw e;
+}
+
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+function mulberry32(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const RND=mulberry32(20261201);
+
+/* ============================ parâmetros do modelo ============================ */
+const CFG={LEN:0.11, HALF:0.034, THICK:0.00046, NU:118, NV:82};
+const V3=THREE.Vector3;
+const _a=new V3(),_b=new V3(),_c=new V3(),_d=new V3();
+
+function halfWidthRaw(u){return Math.pow(Math.max(u,1e-4),0.55)*Math.pow(Math.max(1-u,1e-4),0.78);}
+const WNORM=(()=>{let m=0;for(let i=0;i<=400;i++)m=Math.max(m,halfWidthRaw(i/400));return m;})();
+function edgeWobble(u){return 1+0.05*Math.sin(u*33.0+1.3)+0.033*Math.sin(u*13.0+0.5)+0.019*Math.sin(u*67.0+2.1);}
+function halfWidth(u){return Math.max(CFG.HALF*0.93*(halfWidthRaw(u)/WNORM)*edgeWobble(u),0.0006);}
+
+function surfacePoint(u,v,out){
+  const w=halfWidth(u),x=u*CFG.LEN,z=v*w;
+  let y=0;
+  y-=0.014*Math.pow(u,2.2);
+  y+=0.0024*Math.exp(-(v*v)/0.010)*(1.0-0.85*u*u);
+  y-=0.0032*v*v*(0.35+0.65*u);
+  y+=0.0013*Math.sin(u*24.0+v*2.2)*Math.abs(v);
+  return out.set(x,y,z);
+}
+const _snA=new V3(),_snB=new V3(),_snC=new V3(),_snD=new V3();
+function surfaceNormalAt(u,v,out){
+  const e=0.0025;
+  surfacePoint(Math.min(1,u+e),v,_snA); surfacePoint(Math.max(0,u-e),v,_snB);
+  _snC.subVectors(_snA,_snB);
+  surfacePoint(u,Math.min(1,v+e),_snA); surfacePoint(u,Math.max(-1,v-e),_snB);
+  _snD.subVectors(_snA,_snB);
+  out.crossVectors(_snD,_snC).normalize();
+  if(out.y<0)out.negate();
+  return out;
+}
+function lesao(x,z){return smooth(0.63,0.80,fbm(x*58.0,z*58.0+17.0));}
+function fbm(x,y){let s=0,a=0.5,X=x,Y=y;for(let i=0;i<3;i++){s+=a*valueNoise(X,Y);X=X*2.07+11.3;Y=Y*2.07+5.1;a*=0.5;}return s;}
+function valueNoise(x,y){
+  const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi;
+  const u=xf*xf*(3-2*xf),v=yf*yf*(3-2*yf);
+  return lerp(lerp(h2(xi,yi),h2(xi+1,yi),u),lerp(h2(xi,yi+1),h2(xi+1,yi+1),u),v);
+}
+function h2(x,y){let n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n);}
+
+/* ============================ nervuras procedurais ============================ */
+function buildVeinPaths(){
+  const paths=[];
+  {const pts=[],N=64;for(let i=0;i<=N;i++){const t=i/N;pts.push([0.012+0.972*t,0.03*Math.sin(t*3.1)]);}paths.push({pts,type:0});}
+  const NS=9;
+  for(let i=0;i<NS;i++){
+    const u0=0.115+i*0.093;
+    for(const side of [-1,1]){
+      const jit=(RND()-0.5)*0.02,pts=[],N=22;
+      for(let k=0;k<=N;k++){const t=k/N;
+        const u=Math.min(0.985,u0+0.175*Math.pow(t,1.22)+jit*t);
+        const v=side*(0.05+0.93*Math.pow(t,1.02));
+        pts.push([u,clamp(v,-0.995,0.995)]);
+      }
+      paths.push({pts,type:1});
+      for(const tb of [0.42,0.68]){
+        const [bu,bv]=pts[Math.round(tb*N)],tp=[],M=12;
+        for(let k=0;k<=M;k++){const t=k/M;
+          tp.push([Math.min(0.985,bu+0.085*t),clamp(bv+side*0.30*t,-0.995,0.995)]);
+        }
+        paths.push({pts:tp,type:2});
+      }
+    }
+  }
+  return paths;
+}
+const VEINS=buildVeinPaths();
+function veinRadius(type,t){
+  if(type===0)return lerp(0.00135,0.00034,t);
+  if(type===1)return lerp(0.00055,0.00016,t);
+  return lerp(0.00024,0.000095,t);
+}
+
+/* campo de distância às nervuras (sulcos no lado superior, relevo no inferior) */
+function buildVeinField(){
+  const RX=176,RZ=124,zHalf=CFG.HALF*1.2;
+  const f=new Float32Array(RX*RZ);
+  const CELL=0.006, bins=new Map();
+  const sx=[],sz=[];
+  for(const p of VEINS){
+    const n=p.pts.length,dense=p.type===0?64:p.type===1?26:13;
+    for(let i=0;i<=dense;i++){
+      const t=i/dense,idx=t*(n-1),i0=Math.floor(idx),fr=idx-i0;
+      const A=p.pts[Math.min(i0,n-1)],B=p.pts[Math.min(i0+1,n-1)];
+      const u=A[0]+(B[0]-A[0])*fr,v=A[1]+(B[1]-A[1])*fr;
+      sx.push(u*CFG.LEN); sz.push(v*halfWidth(u));
+    }
+  }
+  for(let i=0;i<sx.length;i++){
+    const k=Math.floor(sx[i]/CELL)+','+Math.floor((sz[i]+2)/CELL);
+    let arr=bins.get(k); if(!arr){arr=[];bins.set(k,arr);} arr.push(i);
+  }
+  const MAX=0.0075;
+  for(let j=0;j<RZ;j++){
+    const z=-zHalf+(j+0.5)/RZ*2*zHalf, cz=Math.floor((z+2)/CELL);
+    for(let i=0;i<RX;i++){
+      const x=(i+0.5)/RX*CFG.LEN, cx=Math.floor(x/CELL);
+      let best=MAX*MAX;
+      for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+        const arr=bins.get((cx+di)+','+(cz+dj)); if(!arr)continue;
+        for(const s of arr){const dx=x-sx[s],dz=z-sz[s],dd=dx*dx+dz*dz;if(dd<best)best=dd;}
+      }
+      f[j*RX+i]=Math.min(Math.sqrt(best),MAX);
+    }
+  }
+  return {f,RX,RZ,zHalf,MAX};
+}
+const FIELD=buildVeinField();
+function veinDist(x,z){
+  const gx=clamp((x/CFG.LEN)*(FIELD.RX-1),0,FIELD.RX-1),gz=clamp(((z+FIELD.zHalf)/(2*FIELD.zHalf))*(FIELD.RZ-1),0,FIELD.RZ-1);
+  const x0=Math.floor(gx),z0=Math.floor(gz),tx=gx-x0,tz=gz-z0;
+  const i=(xx,zz)=>FIELD.f[Math.min(FIELD.RZ-1,zz)*FIELD.RX+Math.min(FIELD.RX-1,xx)];
+  return lerp(lerp(i(x0,z0),i(x0+1,z0),tx),lerp(i(x0,z0+1),i(x0+1,z0+1),tx),tz);
+}
+
+/* ============================ geometria ============================ */
+function bladeGeometry(){
+  const NU=CFG.NU,NV=CFG.NV;
+  const pos=[],nor=[],uv=[],face=[],vein=[],idx=[];
+  const p=new V3(),n=new V3();
+  const push=(pp,nn,u,v,f,ve)=>{pos.push(pp.x,pp.y,pp.z);nor.push(nn.x,nn.y,nn.z);uv.push(u,v);face.push(f);vein.push(ve);};
+  const gridTop=[],gridBot=[];
+  for(let j=0;j<=NV;j++){
+    const v=j/NV*2-1; gridTop.push([]); gridBot.push([]);
+    for(let i=0;i<=NU;i++){
+      const u=i/NU;
+      surfacePoint(u,v,p); surfaceNormalAt(u,v,n);
+      const dv=veinDist(p.x,p.z);
+      const g=Math.exp(-Math.pow(dv/0.0017,2));
+      const les=lesao(p.x,p.z);
+      const top=p.clone().addScaledVector(n,-g*0.00034-les*0.00042);
+      const bot=p.clone().addScaledVector(n,-(CFG.THICK+g*0.00030));
+      gridTop[j].push(pos.length/3); push(top,n,u,v*0.5+0.5,0,g);
+      gridBot[j].push(pos.length/3); push(bot,n.clone().negate(),u,v*0.5+0.5,1,g);
+    }
+  }
+  for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){
+    const t0=gridTop[j][i],t1=gridTop[j][i+1],t2=gridTop[j+1][i],t3=gridTop[j+1][i+1];
+    idx.push(t0,t2,t1,t1,t2,t3);
+    const b0=gridBot[j][i],b1=gridBot[j][i+1],b2=gridBot[j+1][i],b3=gridBot[j+1][i+1];
+    idx.push(b0,b1,b2,b1,b3,b2);
+  }
+  const rim=(i0,j0,i1,j1)=>{
+    const t0=gridTop[j0][i0],t1=gridTop[j1][i1],b0=gridBot[j0][i0],b1=gridBot[j1][i1];
+    idx.push(t0,b0,t1,t1,b0,b1);
+    idx.push(t0,t1,b0,t1,b1,b0);
+  };
+  for(let i=0;i<NU;i++){rim(i,0,i+1,0);rim(i+1,NV,i,NV);}
+  for(let j=0;j<NV;j++){rim(0,j,0,j+1);rim(NU,j+1,NU,j);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('aFace',new THREE.Float32BufferAttribute(face,1));
+  g.setAttribute('aVein',new THREE.Float32BufferAttribute(vein,1));
+  g.setIndex(idx);
+  return g;
+}
+function veinGeometry(){
+  const pos=[],nor=[],uv=[],face=[],vein=[],idx=[];
+  const RAD=7;
+  const T=new V3(),B=new V3(),sN=new V3(),pt=new V3();
+  for(const path of VEINS){
+    const n=path.pts.length,M=path.type===0?70:path.type===1?30:16;
+    const samples=[];
+    for(let k=0;k<=M;k++){
+      const t=k/M,idxf=t*(n-1),i0=Math.floor(idxf),fr=idxf-i0;
+      const A0=path.pts[Math.min(i0,n-1)],B0=path.pts[Math.min(i0+1,n-1)];
+      const u=A0[0]+(B0[0]-A0[0])*fr,v=A0[1]+(B0[1]-A0[1])*fr;
+      surfacePoint(u,v,_a); surfaceNormalAt(u,v,_b);
+      samples.push({p:_a.clone(),n:_b.clone(),u,v,t});
+    }
+    const base=pos.length/3;
+    for(let k=0;k<=M;k++){
+      const s=samples[k];
+      T.subVectors(samples[Math.min(M,k+1)].p,samples[Math.max(0,k-1)].p).normalize();
+      B.crossVectors(T,s.n).normalize();
+      const rw=veinRadius(path.type,s.t),rh=rw*0.85;
+      for(let a=0;a<RAD;a++){
+        const ang=Math.PI*(a/(RAD-1)),cx=Math.cos(ang),sy=Math.sin(ang);
+        pt.copy(s.p).addScaledVector(B,cx*rw*1.9).addScaledVector(s.n,-(CFG.THICK*1.05+rh*sy*1.3));
+        pos.push(pt.x,pt.y,pt.z);
+        sN.copy(B).multiplyScalar(cx).addScaledVector(s.n,-sy*0.75).normalize();
+        nor.push(sN.x,sN.y,sN.z);
+        uv.push(s.u,s.v*0.5+0.5); face.push(2); vein.push(1);
+      }
+    }
+    for(let k=0;k<M;k++)for(let a=0;a<RAD-1;a++){
+      const i0=base+k*RAD+a,i1=i0+1,i2=i0+RAD,i3=i2+1;
+      idx.push(i0,i2,i1,i1,i2,i3);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('aFace',new THREE.Float32BufferAttribute(face,1));
+  g.setAttribute('aVein',new THREE.Float32BufferAttribute(vein,1));
+  g.setIndex(idx);
+  return g;
+}
+function flowGeometry(){
+  const pos=[],idx=[],flow=[];
+  const T=new V3(),B=new V3(),sN=new V3(),pt=new V3();
+  const RAD=5;
+  for(const path of VEINS){
+    if(path.type===2)continue;
+    const n=path.pts.length,M=path.type===0?80:34;
+    const samples=[];
+    for(let k=0;k<=M;k++){
+      const t=k/M,idxf=t*(n-1),i0=Math.floor(idxf),fr=idxf-i0;
+      const A0=path.pts[Math.min(i0,n-1)],B0=path.pts[Math.min(i0+1,n-1)];
+      const u=A0[0]+(B0[0]-A0[0])*fr,v=A0[1]+(B0[1]-A0[1])*fr;
+      surfacePoint(u,v,_a); surfaceNormalAt(u,v,_b);
+      samples.push({p:_a.clone(),n:_b.clone(),t});
+    }
+    const base=pos.length/3;
+    for(let k=0;k<=M;k++){
+      const s=samples[k];
+      T.subVectors(samples[Math.min(M,k+1)].p,samples[Math.max(0,k-1)].p).normalize();
+      B.crossVectors(T,s.n).normalize();
+      const r=smooth(0,0.12,s.t)*(1-smooth(0.9,1,s.t))*0.00042;
+      for(let a=0;a<RAD;a++){
+        const ang=a/RAD*Math.PI*2;
+        pt.copy(s.p).addScaledVector(s.n,-CFG.THICK-0.00055).addScaledVector(B,Math.cos(ang)*r).addScaledVector(s.n,Math.sin(ang)*r*0.6);
+        pos.push(pt.x,pt.y,pt.z);
+        flow.push(s.t);
+      }
+    }
+    for(let k=0;k<M;k++)for(let a=0;a<RAD;a++){
+      const i0=base+k*RAD+a,i1=base+k*RAD+(a+1)%RAD,i2=base+(k+1)*RAD+a,i3=base+(k+1)*RAD+(a+1)%RAD;
+      idx.push(i0,i2,i1,i1,i2,i3);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute('aFlow',new THREE.Float32BufferAttribute(flow,1));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+/* ============================ cena ============================ */
+const canvas=document.getElementById('c');
+const renderer=(globalThis.JardimEstudo?.attach ?? (renderer => renderer))(new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false}));
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.02;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xefe9dc);
+scene.fog=new THREE.Fog(0xefe9dc,0.34,1.5);
+
+const camera=new THREE.PerspectiveCamera(34,1,0.0016,6);
+const HERO=new V3(0.032,0.116,0.181), HERO_T=new V3(0,-0.004,0);
+const TOPV=new V3(0.010,0.228,0.030), BOTV=new V3(0.010,-0.222,0.038);
+camera.position.copy(HERO);
+
+const controls=new OrbitControls(camera,canvas);
+controls.target.copy(HERO_T);
+controls.enableDamping=true; controls.dampingFactor=0.075;
+controls.minDistance=0.0042; controls.maxDistance=0.85;
+controls.maxPolarAngle=Math.PI-0.02; controls.minPolarAngle=0.02;
+controls.enablePan=false; controls.zoomSpeed=0.8;
+controls.update();
+
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+scene.environmentIntensity=0.34;
+
+const leaf=new THREE.Group();
+leaf.position.set(-CFG.LEN/2,0,0);
+leaf.rotation.set(0.0,0.16,0.0);
+scene.add(leaf);
+
+/* mesa de papel */
+function paperTexture(){
+  const s=512,cv=document.createElement('canvas');cv.width=cv.height=s;
+  const g=cv.getContext('2d');g.fillStyle='#e9e2d3';g.fillRect(0,0,s,s);
+  const r=mulberry32(9);
+  for(let i=0;i<2600;i++){g.fillStyle='rgba('+(150+r()*70|0)+','+(142+r()*66|0)+','+(120+r()*60|0)+','+(0.05+r()*0.10)+')';g.fillRect(r()*s,r()*s,1+r()*3,1+r()*2);}
+  for(let i=0;i<70;i++){g.strokeStyle='rgba(120,110,92,'+(0.03+r()*0.05)+')';g.lineWidth=1;const y=r()*s;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(s*0.3,y+(r()-0.5)*22,s*0.7,y+(r()-0.5)*22,s,y);g.stroke();}
+  const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
+}
+const paper=new THREE.Mesh(new THREE.PlaneGeometry(1.6,1.6),
+  new THREE.MeshStandardMaterial({map:paperTexture(),color:0xf1ebdd,roughness:0.96,metalness:0}));
+paper.rotation.x=-Math.PI/2;paper.position.set(0,-0.042,0);paper.receiveShadow=true;scene.add(paper);
+
+/* luz */
+const sun=new THREE.DirectionalLight(0xfff2d8,3.1);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-0.22;sun.shadow.camera.right=0.22;
+sun.shadow.camera.top=0.22;sun.shadow.camera.bottom=-0.22;
+sun.shadow.camera.near=0.02;sun.shadow.camera.far=0.9;
+sun.shadow.bias=-0.00035;sun.shadow.normalBias=0.0016;
+sun.target.position.copy(HERO_T);scene.add(sun,sun.target);
+const fill=new THREE.DirectionalLight(0xcfe0ee,0.5);fill.position.set(0.22,0.16,0.26);scene.add(fill);
+scene.add(new THREE.HemisphereLight(0xf2efe6,0xb7ab92,0.34));
+
+/* folha: malha + nervuras */
+const uniforms={
+  uTime:{value:0}, uWind:{value:0.35}, uMature:{value:0}, uCurl:{value:0}, uDroop:{value:0},
+  uSunDirView:{value:new V3(0,0.4,-0.9).normalize()},
+  uTrans:{value:1.0}, uCellScale:{value:420.0}, uDetail:{value:0.0}, uBump:{value:1.0}, uMicro:{value:0.0}, uVeinGlow:{value:0.0},
+  uColTopA:{value:new THREE.Color(0x2f6b30)}, uColTopB:{value:new THREE.Color(0x9a8d38)}, uColTopC:{value:new THREE.Color(0x7a5a34)},
+  uColBotA:{value:new THREE.Color(0x8ba96c)}, uColBotB:{value:new THREE.Color(0xb2a663)}, uColBotC:{value:new THREE.Color(0x96795a)},
+  uColVein:{value:new THREE.Color(0xc2d193)}, uColLesion:{value:new THREE.Color(0x46301d)}
+};
+const VERT_COMMON=`
+uniform float uTime,uWind,uCurl,uDroop;
+attribute float aFace; attribute float aVein;
+varying float vFace; varying float vVein; varying vec3 vLocal;
+vec3 atlasDisplace(vec3 p){
+  float L=${CFG.LEN.toFixed(4)};
+  float m=clamp((p.x-0.018)/(L-0.018),0.0,1.0);
+  float m2=m*m;
+  float amp=uWind*0.0048;
+  float s1=sin(uTime*1.7+p.x*26.0);
+  float s2=sin(uTime*2.6+p.x*15.0+1.7);
+  vec3 d=vec3(0.0);
+  d.y=amp*m2*(0.6*s1+0.4*s2);
+  d.z=amp*m2*0.45*sin(uTime*1.3+p.x*21.0);
+  float e=clamp(abs(p.z)/${CFG.HALF.toFixed(4)},0.0,1.0);
+  d.y+=uCurl*0.012*e*e*m;
+  d.y-=uDroop*0.008*m2;
+  return p+d;
+}`;
+const FRAG_COMMON=`
+uniform float uTime,uMature,uTrans,uCellScale,uDetail,uBump,uMicro,uVeinGlow;
+uniform vec3 uSunDirView,uColTopA,uColTopB,uColTopC,uColBotA,uColBotB,uColBotC,uColVein,uColLesion;
+varying float vFace; varying float vVein; varying vec3 vLocal;
+float h21(vec2 p){p=fract(p*vec2(127.31,311.7));p+=dot(p,p+34.7);return fract(p.x*p.y);}
+vec2 h22(vec2 p){return vec2(h21(p),h21(p+19.19));}
+float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+  float a=h21(i),b=h21(i+vec2(1.0,0.0)),c=h21(i+vec2(0.0,1.0)),d=h21(i+vec2(1.0,1.0));
+  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+float fbm2(vec2 p){float s=0.0,a=0.5;for(int i=0;i<3;i++){s+=a*vn2(p);p=p*2.07+11.3;a*=0.5;}return s;}
+void voronoiCell(vec2 p,out vec2 cellId,out float f2,out vec2 local){
+  vec2 n=floor(p),f=fract(p);
+  float best=8.0,second=8.0;vec2 bid=vec2(0.0),bloc=vec2(0.0);
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 g=vec2(float(i),float(j));vec2 o=h22(n+g);vec2 r=g+o-f;float d=length(r);
+    if(d<best){second=best;best=d;bid=n+g;bloc=r;}else if(d<second){second=d;}
+  }
+  cellId=bid;f2=second-best;local=bloc;
+}`;
+function leafMaterial(){
+  const m=new THREE.MeshPhysicalMaterial({
+    color:0xffffff,roughness:0.54,metalness:0,side:THREE.DoubleSide,
+    clearcoat:0.16,clearcoatRoughness:0.45,shadowSide:THREE.DoubleSide
+  });
+  m.onBeforeCompile=(sh)=>{
+    Object.assign(sh.uniforms,uniforms);
+    sh.vertexShader=sh.vertexShader
+      .replace('#include <common>','#include <common>\n'+VERT_COMMON)
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvLocal=position;vFace=aFace;vVein=aVein;\ntransformed=atlasDisplace(transformed);');
+    const H=CFG.HALF.toFixed(4);
+    sh.fragmentShader=sh.fragmentShader
+      .replace('#include <common>','#include <common>\n'+FRAG_COMMON)
+      .replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 fP=vec2(vLocal.x,vLocal.z);
+      float fMat=clamp(uMature,0.0,2.0);
+      float fBot=step(0.5,vFace)*(1.0-step(1.5,vFace));
+      float fVein=step(1.5,vFace);
+      vec3 fTop=mix(uColTopA,uColTopB,clamp(fMat,0.0,1.0));
+      fTop=mix(fTop,uColTopC,clamp(fMat-1.0,0.0,1.0));
+      vec3 fBotC=mix(uColBotA,uColBotB,clamp(fMat,0.0,1.0));
+      fBotC=mix(fBotC,uColBotC,clamp(fMat-1.0,0.0,1.0));
+      vec3 fBase=mix(fTop,fBotC,fBot);
+      fBase=mix(fBase,uColVein,fVein*0.85);
+      float fPv=fbm2(fP*38.0),fPv2=(uDetail>0.0)?fbm2(fP*150.0):0.5;
+      fBase*=0.86+0.26*fPv+0.10*(fPv2-0.5);
+      float fChl=clamp(fMat,0.0,1.0)*smoothstep(0.35,0.92,fbm2(fP*13.0+4.0));
+      fBase=mix(fBase,vec3(0.58,0.48,0.14),fChl*0.5*(1.0-fVein));
+      float fEdge=smoothstep(0.55,1.0,abs(vLocal.z)/${H});
+      fBase=mix(fBase,vec3(0.46,0.32,0.10),fEdge*clamp(fMat,0.0,1.0)*0.5);
+      fBase=mix(fBase,vec3(0.33,0.24,0.12),fEdge*clamp(fMat-1.0,0.0,1.0)*0.6);
+      float fLes=smoothstep(0.60,0.82,fbm2(fP*62.0+31.0));
+      fBase=mix(fBase,uColLesion,fLes*0.85*(1.0-fVein));
+      float fProx=vVein*(1.0-fVein);
+      fBase=mix(fBase,fBase*0.86+vec3(0.014,0.024,0.0),fProx*(1.0-fBot)*0.85);
+      vec2 fCid=vec2(0.0);float fF2=1.0;vec2 fLoc=vec2(0.0);
+      float fWall=0.0,fCellK=0.0,fFade=1.0;
+      if(uMicro>0.01){
+        vec2 fQ=vec2(mod(fP.x*uCellScale,32.0),mod(fP.y*uCellScale,32.0));
+        voronoiCell(fQ,fCid,fF2,fLoc);
+        float fAA=max(length(dFdx(fQ)),length(dFdy(fQ)));
+        fFade=1.0-smoothstep(0.12,0.34,fAA);
+        fWall=1.0-smoothstep(0.0,0.12,fF2);
+        fCellK=(0.30+0.70*uMicro)*fFade;
+      }
+      fBase*=1.0-fWall*0.30*fCellK*(0.5+0.5*fBot);
+      fBase*=1.0+fFade*(0.12*h21(fCid*0.73+2.1)-0.06);
+      float fH=fWall*0.6+fLes*0.4;
+      if(fBot>0.5&&fVein<0.5){
+        float fSr=h21(fCid*1.37+7.7);
+        if(fSr<0.28){
+          float fAng=h21(fCid*2.1+3.3)*3.14159;
+          vec2 fDir=vec2(cos(fAng),sin(fAng));
+          float fAlong=dot(fLoc,fDir),fAcross=dot(fLoc,vec2(-fDir.y,fDir.x));
+          float fSlit=exp(-(fAlong*fAlong/0.090+fAcross*fAcross/0.0060));
+          float fRim=exp(-(fAlong*fAlong/0.200+fAcross*fAcross/0.020));
+          float fSt=(0.20+0.80*uMicro)*fFade;
+          fBase=mix(fBase,fBase*0.44,fSlit*0.95*fSt);
+          fBase=mix(fBase,fBase*1.22+vec3(0.02),fRim*0.32*fSt);
+          fH-=fSlit*0.95*fSt;fH+=fRim*0.30*fSt;
+        }
+      }
+      if(uDetail>0.0){vec2 fG=vec2(mod(fP.x*900.0,16.0),mod(fP.y*900.0,16.0));fBase*=0.96+0.09*fbm2(fG);}
+      fBase+=uVeinGlow*fVein*vec3(0.06,0.30,0.48);
+      diffuseColor.rgb=fBase;`)
+      .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+      float fRough=mix(0.46,0.80,fBot);
+      fRough=mix(fRough,0.90,clamp((fMat-0.4)/1.6,0.0,1.0));
+      fRough+=fWall*0.10*fCellK+fLes*0.12;
+      roughnessFactor=clamp(fRough,0.04,1.0);`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+      {
+        float fHg=fH*0.5;
+        vec3 fDpx=dFdx(-vViewPosition),fDpy=dFdy(-vViewPosition);
+        vec3 fR1=cross(fDpy,normal),fR2=cross(normal,fDpx);
+        float fDet=dot(fDpx,fR1);
+        vec3 fGrad=sign(fDet)*(dFdx(fHg)*fR1+dFdy(fHg)*fR2);
+        normal=normalize(abs(fDet)*normal-fGrad*uBump*(0.22+0.70*uMicro)*0.0035);
+      }`)
+      .replace('#include <opaque_fragment>',`{
+        vec3 fVv=normalize(vViewPosition);
+        float fBack=pow(clamp(-dot(fVv,uSunDirView),0.0,1.0),2.6);
+        float fThin=(1.0-fVein*0.7)*(1.0-0.35*clamp(fMat-0.6,0.0,1.4)/1.4)*(1.0-fBot*0.12);
+        vec3 fTint=mix(vec3(0.30,0.62,0.16),vec3(0.74,0.57,0.16),clamp(fMat,0.0,1.0));
+        fTint=mix(fTint,vec3(0.56,0.40,0.18),clamp(fMat-1.0,0.0,1.0));
+        outgoingLight+=fTint*fBack*fThin*uTrans;
+      }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey=()=>'folha-atlas-v1';
+  return m;
+}
+const matLeaf=leafMaterial();
+const blade=new THREE.Mesh(bladeGeometry(),matLeaf);
+blade.castShadow=blade.receiveShadow=true;leaf.add(blade);
+const veins=new THREE.Mesh(veinGeometry(),matLeaf);
+veins.castShadow=veins.receiveShadow=true;leaf.add(veins);
+
+/* pecíolo */
+const pec=new THREE.Mesh(new THREE.CylinderGeometry(0.0016,0.0022,0.03,10,8,true),
+  new THREE.MeshStandardMaterial({color:0x6d7a44,roughness:0.72,metalness:0,side:THREE.DoubleSide}));
+pec.rotation.z=Math.PI/2;pec.position.set(-0.014,0.0012,0);pec.castShadow=true;leaf.add(pec);
+
+/* fluxo de água (ilustrativo) */
+const flowMat=new THREE.ShaderMaterial({
+  uniforms:{uTime:{value:0},uShow:{value:0}},
+  transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,
+  vertexShader:`attribute float aFlow;varying float vFlow;varying vec3 vN;
+    void main(){vFlow=aFlow;vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`varying float vFlow;varying vec3 vN;uniform float uTime;uniform float uShow;
+    void main(){
+      float pulse=fract(vFlow*2.4-uTime*0.22);
+      float a=smoothstep(0.03,0.20,pulse)*(1.0-smoothstep(0.30,0.55,pulse));
+      vec3 col=mix(vec3(0.12,0.50,1.0),vec3(0.85,1.0,1.0),a);
+      float al=(0.07+a*1.15)*uShow;
+      if(al<0.002)discard;
+      gl_FragColor=vec4(col*al,al);
+    }`
+});
+const flow=new THREE.Mesh(flowGeometry(),flowMat);
+flow.visible=false;leaf.add(flow);
+
+/* gotas */
+const MAXDROPS=90;
+const dropGeo=new THREE.SphereGeometry(1,18,14);
+const dropMat=new THREE.MeshPhysicalMaterial({color:0xe6f4ff,roughness:0.045,metalness:0,
+  transparent:true,opacity:0.34,clearcoat:1,clearcoatRoughness:0.03,ior:1.33,envMapIntensity:2.1,side:THREE.FrontSide,depthWrite:false});
+const dropMesh=new THREE.InstancedMesh(dropGeo,dropMat,MAXDROPS);
+dropMesh.frustumCulled=false;dropMesh.castShadow=false;dropMesh.count=0;leaf.add(dropMesh);
+const drops=[];
+const _m4=new THREE.Matrix4(),_q2=new THREE.Quaternion(),_sc=new V3(),_up2=new V3(0,1,0);
+const P0=new V3(),N0=new V3(),NRM=new V3(),TMP=new V3();
+const _dlP=new V3(),_dlN=new V3(),_dlT=new V3();
+function dropLocal(d,out){
+  surfacePoint(d.u,d.v,_dlP); surfaceNormalAt(d.u,d.v,_dlN);
+  _dlT.copy(_dlP).addScaledVector(_dlN,d.r*0.18);
+  return atlasDisplaceJS(_dlT,out);
+}
+function atlasDisplaceJS(p,out){
+  const t=uniforms.uTime.value,wind=uniforms.uWind.value;
+  const m=clamp((p.x-0.018)/(CFG.LEN-0.018),0,1),m2=m*m;
+  const amp=wind*0.0048;
+  const s1=Math.sin(t*1.7+p.x*26.0),s2=Math.sin(t*2.6+p.x*15.0+1.7);
+  const e=clamp(Math.abs(p.z)/CFG.HALF,0,1);
+  out.set(
+    p.x,
+    p.y+amp*m2*(0.6*s1+0.4*s2)+uniforms.uCurl.value*0.012*e*e*m-uniforms.uDroop.value*0.008*m2,
+    p.z+amp*m2*0.45*Math.sin(t*1.3+p.x*21.0)
+  );
+  return out;
+}
+function addDrop(u,v,r){
+  if(drops.length>=MAXDROPS)return;
+  drops.push({u:clamp(u,0.01,0.99),v:clamp(v,-0.97,0.97),r:r||0.00055,fall:0,vel:new V3()});
+}
+function spawnRain(n){for(let i=0;i<(n||12);i++)addDrop(0.08+Math.random()*0.84,(Math.random()*2-1)*0.85,0.00042+Math.random()*0.0004);}
+const gravityLocal=new V3(0,-1,0);
+function updateDrops(dt){
+  const q=new THREE.Quaternion();leaf.getWorldQuaternion(q);
+  const gi=q.clone().invert();
+  const gLocal=gravityLocal.clone().applyQuaternion(gi).normalize();
+  const dPdu=new V3(),dPdv=new V3(),T=new V3(),J=new V3();
+  for(let i=drops.length-1;i>=0;i--){
+    const d=drops[i];
+    if(d.fall>0){
+      d.fall+=dt; d.vel.y-=2.2*dt;
+      d.posFall.addScaledVector(d.vel,dt);
+      if(d.fall>1.1)drops.splice(i,1);
+      continue;
+    }
+    d.r=Math.min(d.r+0.00002*dt,0.0034);
+    surfacePoint(d.u,d.v,P0); surfaceNormalAt(d.u,d.v,NRM);
+    T.copy(gLocal).addScaledVector(NRM,-gLocal.dot(NRM));
+    const slope=T.length();
+    if(slope>0.10&&d.r>0.00105){
+      const e=0.004;
+      surfacePoint(Math.min(1,d.u+e),d.v,_a);surfacePoint(Math.max(0,d.u-e),d.v,_b);
+      dPdu.subVectors(_a,_b).multiplyScalar(1/(2*e));
+      surfacePoint(d.u,Math.min(1,d.v+e),_a);surfacePoint(d.u,Math.max(-1,d.v-e),_b);
+      dPdv.subVectors(_a,_b).multiplyScalar(1/(2*e));
+      const A=dPdu.dot(dPdu),B=dPdu.dot(dPdv),Cc=dPdv.dot(dPdv);
+      const D=dPdu.dot(T),E=dPdv.dot(T),det=A*Cc-B*B;
+      if(Math.abs(det)>1e-12){
+        const du=(D*Cc-E*B)/det,dv=(E*A-D*B)/det;
+        const sp=Math.min(0.55,(d.r-0.0009)*140)*dt*slope;
+        d.u+=du*sp; d.v+=dv*sp;
+      }
+    }
+    if(d.u<0.012||d.u>0.99||Math.abs(d.v)>0.965){
+      surfacePoint(d.u,d.v,P0); surfaceNormalAt(d.u,d.v,NRM);
+      atlasDisplaceJS(P0,N0);
+      d.posFall=N0.clone().addScaledVector(NRM,0.002);
+      d.vel.set((Math.random()-0.5)*0.02,0.005,(Math.random()-0.5)*0.02);
+      d.fall=0.0001;
+      continue;
+    }
+  }
+  for(let i=0;i<drops.length;i++)for(let j=i+1;j<drops.length;j++){
+    const a=drops[i],b=drops[j];
+    if(!a||!b)continue;
+    dropLocal(a,_a);dropLocal(b,_b);
+    const dist=_a.distanceTo(_b);
+    if(dist<Math.max(a.r,b.r)*0.85){
+      const vol=Math.pow(a.r,3)+Math.pow(b.r,3);
+      const big=a.r>=b.r?a:b,small=a.r>=b.r?b:a;
+      big.u=(big.u*Math.pow(big.r,3)+small.u*Math.pow(small.r,3))/(Math.pow(big.r,3)+Math.pow(small.r,3));
+      big.v=(big.v*Math.pow(big.r,3)+small.v*Math.pow(small.r,3))/(Math.pow(big.r,3)+Math.pow(small.r,3));
+      big.r=Math.min(Math.cbrt(vol),0.0036);
+      const si=drops.indexOf(small);
+      if(si>=0)drops.splice(si,1);
+      j--;
+    }
+  }
+  let n=0;
+  for(const d of drops){
+    if(d.fall>0)continue;
+    surfacePoint(d.u,d.v,P0); surfaceNormalAt(d.u,d.v,NRM);
+    TMP.copy(P0).addScaledVector(NRM,d.r*0.22);
+    atlasDisplaceJS(TMP,_b);
+    _q2.setFromUnitVectors(_up2,NRM);
+    _sc.set(d.r,d.r*0.52,d.r);
+    _m4.compose(_b,_q2,_sc);
+    dropMesh.setMatrixAt(n++,_m4);
+  }
+  dropMesh.count=n;
+  dropMesh.instanceMatrix.needsUpdate=true;
+}
+const fallen=[];
+const fallMesh=new THREE.InstancedMesh(dropGeo,dropMat,24);
+fallMesh.frustumCulled=false;fallMesh.count=0;scene.add(fallMesh);
+function updateFalls(){
+  let n=0;
+  for(const d of drops){ if(d.fall>0){ leaf.localToWorld(_a.copy(d.posFall)); _q2.identity(); _sc.set(d.r,d.r*1.3,d.r); _m4.compose(_a,_q2,_sc); fallMesh.setMatrixAt(n++,_m4);} }
+  fallMesh.count=n; fallMesh.instanceMatrix.needsUpdate=true;
+}
+
+/* ============================ interação ============================ */
+const raycaster=new THREE.Raycaster();
+const pointer=new THREE.Vector2();
+let pointerUV=null,pointerValid=false;
+function setPointer(e){
+  const r=canvas.getBoundingClientRect();
+  pointer.x=((e.clientX-r.left)/r.width)*2-1;
+  pointer.y=-((e.clientY-r.top)/r.height)*2+1;
+  pointerValid=true;
+}
+function raycastLeaf(){
+  raycaster.setFromCamera(pointer,camera);
+  const hit=raycaster.intersectObject(blade,false)[0];
+  if(!hit)return null;
+  const uv=hit.uv;
+  return {u:uv.x,v:uv.y*2-1,point:hit.point};
+}
+canvas.addEventListener('pointermove',e=>{setPointer(e);});
+let downXY=null,downT=0;
+canvas.addEventListener('pointerdown',e=>{setPointer(e);downXY={x:e.clientX,y:e.clientY};downT=performance.now();});
+canvas.addEventListener('pointerup',e=>{
+  if(!downXY)return;
+  const moved=Math.hypot(e.clientX-downXY.x,e.clientY-downXY.y);
+  const dt=performance.now()-downT;
+  downXY=null;
+  if(moved>6||dt>420)return;
+  if(!modoGota)return;
+  setPointer(e);
+  const h=raycastLeaf();
+  if(h)addDrop(h.u,h.v,0.0006);
+});
+
+/* ============================ UI ============================ */
+const $=id=>document.getElementById(id);
+let estado=0,matureTarget=0,modoGota=true,micro=false,fluxo=false,lupa=true,etiquetas=true,contem=false;
+let sunAz=-35,faceBottom=false;
+const tween={from:null,to:null,t:1,dur:0.9};
+function tweenCam(pos,tgt,dur){tween.from={p:camera.position.clone(),t:controls.target.clone()};tween.to={p:pos,t:tgt};tween.t=0;tween.dur=dur||0.9;}
+function setEstado(n){
+  estado=n;matureTarget=n;
+  document.querySelectorAll('[data-state]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.state===n)));
+}
+document.querySelectorAll('[data-state]').forEach(b=>b.addEventListener('click',()=>setEstado(+b.dataset.state)));
+function setFace(which){
+  const sup=which!=='inferior';
+  faceBottom=!sup;
+  $('fSuperior').setAttribute('aria-pressed',String(sup));
+  $('fInferior').setAttribute('aria-pressed',String(!sup));
+  tweenCam(sup?TOPV.clone():BOTV.clone(),HERO_T.clone(),0.95);
+  micro=false;microTarget=0;$('mMicro').setAttribute('aria-pressed','false');
+}
+$('fSuperior').onclick=()=>setFace('superior');
+$('fInferior').onclick=()=>setFace('inferior');
+let microTarget=0;
+$('mMicro').onclick=()=>{
+  micro=!micro;microTarget=micro?1:0;
+  $('mMicro').setAttribute('aria-pressed',String(micro));
+  if(micro){
+    faceBottom=true;
+    $('fSuperior').setAttribute('aria-pressed','false');
+    $('fInferior').setAttribute('aria-pressed','true');
+    const p=new V3(0.35*CFG.LEN-CFG.LEN/2,-0.0016,-0.10*CFG.HALF);
+    tweenCam(p.clone().add(new V3(0.0075,-0.0072,0.0055)),p.clone(),0.95);
+  }else{
+    faceBottom=false;
+    $('fSuperior').setAttribute('aria-pressed','true');
+    $('fInferior').setAttribute('aria-pressed','false');
+    tweenCam(HERO.clone(),HERO_T.clone(),0.95);
+  }
+};
+$('mFluxo').onclick=()=>{
+  fluxo=!fluxo;$('mFluxo').setAttribute('aria-pressed',String(fluxo));
+  flow.visible=fluxo;flowMat.uniforms.uShow.value=fluxo?1:0;
+  uniforms.uVeinGlow.value=fluxo?1:0;
+  matLeaf.transparent=fluxo;matLeaf.opacity=fluxo?0.52:1.0;matLeaf.depthWrite=!fluxo;matLeaf.needsUpdate=true;
+  if(fluxo)tweenCam(new V3(0.030,0.112,0.185),HERO_T.clone(),0.9);
+};
+$('mGota').onclick=()=>{modoGota=!modoGota;$('mGota').setAttribute('aria-pressed',String(modoGota));};
+$('mChuva').onclick=()=>spawnRain(22);
+$('mLupa').onclick=()=>{lupa=!lupa;$('mLupa').setAttribute('aria-pressed',String(lupa));$('lupa').classList.toggle('on',lupa);$('lupaTag').style.opacity=lupa?'1':'0';};
+$('mLimpar').onclick=()=>{drops.length=0;};
+$('mEtiq').onclick=()=>{etiquetas=!etiquetas;$('mEtiq').setAttribute('aria-pressed',String(etiquetas));};
+$('mContem').onclick=()=>{
+  contem=!contem;document.body.classList.toggle('contem',contem);
+  $('mContem').setAttribute('aria-pressed',String(contem));
+};
+$('mReset').onclick=()=>{
+  setEstado(0);drops.length=0;micro=false;microTarget=0;$('mMicro').setAttribute('aria-pressed','false');
+  fluxo=false;flow.visible=false;flowMat.uniforms.uShow.value=0;uniforms.uVeinGlow.value=0;
+  matLeaf.transparent=false;matLeaf.opacity=1.0;matLeaf.depthWrite=true;matLeaf.needsUpdate=true;
+  $('mFluxo').setAttribute('aria-pressed','false');
+  faceBottom=false;
+  $('fSuperior').setAttribute('aria-pressed','true');$('fInferior').setAttribute('aria-pressed','false');
+  tweenCam(HERO.clone(),HERO_T.clone(),0.9);
+};
+$('rVento').addEventListener('input',e=>{const v=e.target.value/100;uniforms.uWind.value=v;$('vVento').textContent=v.toFixed(2);});
+$('rSol').addEventListener('input',e=>{sunAz=+e.target.value;$('vSol').textContent=sunAz+'°';});
+$('rTrans').addEventListener('input',e=>{const v=e.target.value/100;uniforms.uTrans.value=v;$('vTrans').textContent=v.toFixed(1);});
+$('panelToggle').onclick=()=>{
+  const open=$('panel').classList.toggle('open');
+  $('panelToggle').setAttribute('aria-expanded',String(open));
+};
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  const k=e.key.toLowerCase();
+  if(k==='1')setEstado(0); else if(k==='2')setEstado(1); else if(k==='3')setEstado(2);
+  else if(k==='f')setFace($('fInferior').getAttribute('aria-pressed')==='true'?'superior':'inferior');
+  else if(k==='t')$('mFluxo').click();
+  else if(k==='l')$('mEtiq').click();
+  else if(k==='c')$('mContem').click();
+  else if(k==='r')$('mReset').click();
+  else if(k==='g')$('mGota').click();
+});
+
+/* etiquetas anatômicas */
+const LABELS=[
+  {t:'Nervura principal',u:0.34,v:0.0,n:1},
+  {t:'Nervura secundária',u:0.46,v:0.40,n:2},
+  {t:'Epiderme superior',u:0.19,v:0.60,n:3},
+  {t:'Face inferior · estômatos',u:0.24,v:-0.55,n:4},
+  {t:'Estômato',u:0.30,v:-0.28,n:5,microOnly:true},
+  {t:'Borda irregular',u:0.72,v:0.97,n:6},
+  {t:'Lesão necrótica',u:0.57,v:-0.60,n:7},
+  {t:'Pecíolo',u:0.005,v:0.0,n:8},
+  {t:'Xilema · fluxo de água',u:0.52,v:0.0,n:9,fluxoOnly:true}
+];
+const labelEls=[],lineEls=[];
+const svg=$('lines');
+for(const L of LABELS){
+  const d=document.createElement('div');d.className='tag';d.innerHTML=L.t+'<i>'+(L.n<10?'0':'')+L.n+'</i>';
+  $('labels').appendChild(d);labelEls.push(d);
+  const ln=document.createElementNS('http://www.w3.org/2000/svg','line');
+  ln.setAttribute('stroke','rgba(34,31,25,.42)');ln.setAttribute('stroke-width','1');
+  svg.appendChild(ln);lineEls.push(ln);
+}
+function updateLabels(){
+  const w=innerWidth,h=innerHeight;
+  for(let i=0;i<LABELS.length;i++){
+    const L=LABELS[i],el=labelEls[i],ln=lineEls[i];
+    let show=etiquetas&&!contem;
+    if(L.microOnly)show=show&&currentMag>9;
+    if(L.fluxoOnly)show=show&&fluxo;
+    if(!show){el.classList.remove('show');ln.setAttribute('stroke','none');continue;}
+    surfacePoint(L.u,L.v,P0);surfaceNormalAt(L.u,L.v,NRM);
+    atlasDisplaceJS(P0,_b);
+    _a.copy(_b).applyMatrix4(leaf.matrixWorld);
+    TMP.copy(camera.position).sub(_a).normalize();
+    const nd=_c.copy(NRM).applyQuaternion(leaf.quaternion);
+    const facing=nd.dot(TMP);
+    if(facing<0.12){el.classList.remove('show');ln.setAttribute('stroke','none');continue;}
+    _d.copy(_a).project(camera);
+    const x=(_d.x*0.5+0.5)*w,y=(-_d.y*0.5+0.5)*h;
+    el.dataset.x=x;el.dataset.y=y;el._x=x;el._y=y;
+    el.classList.add('show');
+  }
+  const vis=LABELS.map((L,i)=>({L,el:labelEls[i],ln:lineEls[i]})).filter(o=>o.el.classList.contains('show'));
+  const left=vis.filter(o=>o.el._x<w*0.52).sort((a,b)=>a.el._y-b.el._y);
+  const right=vis.filter(o=>o.el._x>=w*0.52).sort((a,b)=>a.el._y-b.el._y);
+  const place=(arr,sideRight)=>{
+    let y=Math.max(300,Math.min(h-90,arr.length?arr[0].el._y:320));
+    for(const o of arr){
+      y=clamp(y,300,h-60);
+      const x=sideRight?w-268:24;
+      o.el.style.left=x+'px';o.el.style.top=y+'px';
+      const ax=o.el._x,ay=o.el._y;
+      o.ln.setAttribute('x1',sideRight?x-6:x+o.el.offsetWidth+6);
+      o.ln.setAttribute('y1',y);
+      o.ln.setAttribute('x2',ax);o.ln.setAttribute('y2',ay);
+      o.ln.setAttribute('stroke','rgba(34,31,25,.42)');
+      y+=28;
+    }
+  };
+  place(left,false);place(right,true);
+}
+
+/* escala e ampliação */
+const MAGREF=HERO.distanceTo(HERO_T);
+let currentMag=1;
+function updateScale(){
+  const dist=camera.position.distanceTo(controls.target);
+  const worldH=2*Math.tan(camera.fov*Math.PI/360)*dist;
+  const mmPerPx=worldH/innerHeight*1000;
+  currentMag=MAGREF/Math.max(dist,0.0042);
+  const alvo=[1,2,5,10,20,50,100,200,500,1000,2000,5000];
+  let best=alvo[0];
+  for(const a of alvo){const px=a/mmPerPx;if(px>=64&&px<=150){best=a;break;}if(a/mmPerPx>64)best=a;}
+  const px=best/mmPerPx;
+  $('scaleBar').style.width=clamp(px,40,180)+'px';
+  $('scaleTxt').textContent=best>=1000?(best/1000)+' m':best+' mm';
+  $('mag').innerHTML='Ampliação <b>×'+(currentMag<10?currentMag.toFixed(1).replace('.',','):Math.round(currentMag))+'</b>';
+}
+
+/* lupa */
+const lupaRT=new THREE.WebGLRenderTarget(320,320,{depthBuffer:true});
+const lupaCam=new THREE.PerspectiveCamera(11,1,0.0008,3);
+const overlayScene=new THREE.Scene();
+const overlayCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+const ringTex=(()=>{
+  const s=128,cv=document.createElement('canvas');cv.width=cv.height=s;
+  const g=cv.getContext('2d');
+  const gr=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  gr.addColorStop(0,'#ffffff');gr.addColorStop(0.90,'#ffffff');gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr;g.fillRect(0,0,s,s);
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t;
+})();
+const overlayMat=new THREE.ShaderMaterial({
+  uniforms:{uTex:{value:lupaRT.texture},uMask:{value:ringTex},uPos:{value:new THREE.Vector2(0.62,-0.60)},uScale:{value:new THREE.Vector2(0.18,0.32)}},
+  transparent:true,depthTest:false,depthWrite:false,
+  vertexShader:`uniform vec2 uPos;uniform vec2 uScale;varying vec2 vUv;
+    void main(){vUv=uv;gl_Position=vec4(position.xy*uScale+uPos,0.0,1.0);}`,
+  fragmentShader:`uniform sampler2D uTex;uniform sampler2D uMask;varying vec2 vUv;
+    void main(){vec4 m=texture2D(uMask,vUv);vec3 c=texture2D(uTex,vUv).rgb;gl_FragColor=vec4(c,m.r);}`
+});
+overlayScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),overlayMat));
+function updateLupa(){
+  if(!lupa||contem){return;}
+  let hit=pointerValid?raycastLeaf():null;
+  if(!hit){surfacePoint(0.42,-0.36,P0);
+    _dlT.copy(P0).applyMatrix4(leaf.matrixWorld);
+    surfaceNormalAt(0.42,-0.36,_dlN);NRM.copy(_dlN).applyQuaternion(leaf.quaternion).normalize();
+    _a.copy(_dlT);
+  }else{
+    surfacePoint(hit.u,hit.v,P0);surfaceNormalAt(hit.u,hit.v,NRM);
+    atlasDisplaceJS(P0,_c);
+    _a.copy(_c).applyMatrix4(leaf.matrixWorld);
+    NRM.applyQuaternion(leaf.quaternion).normalize();
+  }
+  const look=new V3().subVectors(_a,camera.position).normalize();
+  if(NRM.dot(look)<0)NRM.negate();
+  const ldir=new V3().copy(NRM).multiplyScalar(0.72).addScaledVector(look,-0.52).normalize();
+  lupaCam.position.copy(_a).addScaledVector(ldir,0.0026);
+  lupaCam.up.copy(NRM);lupaCam.lookAt(_a);
+  lupaCam.updateMatrixWorld(true);
+  const rect=$('lupa').getBoundingClientRect();
+  if(rect.width>0){
+    overlayMat.uniforms.uPos.value.set(((rect.left+rect.width/2)/innerWidth)*2-1,-(((rect.top+rect.height/2)/innerHeight)*2-1));
+    overlayMat.uniforms.uScale.value.set(rect.width/innerWidth,rect.height/innerHeight);
+  }
+  const mBak=uniforms.uMicro.value,cBak=uniforms.uCellScale.value,dBak=uniforms.uDetail.value;
+  uniforms.uMicro.value=1.0;uniforms.uCellScale.value=11000.0;uniforms.uDetail.value=1.0;
+  renderer.setRenderTarget(lupaRT);
+  renderer.render(scene,lupaCam);
+  renderer.setRenderTarget(null);
+  uniforms.uMicro.value=mBak;uniforms.uCellScale.value=cBak;uniforms.uDetail.value=dBak;
+  renderer.autoClear=false;
+  renderer.clearDepth();
+  renderer.render(overlayScene,overlayCam);
+  renderer.autoClear=true;
+}
+
+/* ============================ qualidade ============================ */
+const PERFIS={economico:{dpr:1,sombra:0,celula:900},equilibrado:{dpr:1.5,sombra:1024,celula:1350},alto:{dpr:2,sombra:2048,celula:2100}};
+let perfil='equilibrado',ftAcc=0,ftN=0,fps=60;
+function aplicarPerfil(nome){
+  const p=PERFIS[nome];if(!p)return;
+  renderer.setPixelRatio(Math.min(devicePixelRatio,p.dpr));
+  renderer.shadowMap.enabled=p.sombra>0;
+  sun.castShadow=p.sombra>0;
+  if(p.sombra){sun.shadow.mapSize.set(p.sombra,p.sombra);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}}
+}
+const mobile=matchMedia('(pointer:coarse)').matches;
+perfil=mobile?'economico':'equilibrado';
+aplicarPerfil(perfil);
+if(mobile){lupa=false;$('mLupa').setAttribute('aria-pressed','false');}
+$('lupa').classList.toggle('on',lupa);
+$('lupaTag').style.opacity=lupa?'1':'0';
+
+/* ============================ ciclo ============================ */
+let lastT=performance.now(),pronto=false;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(reduced){uniforms.uWind.value=0.14;$('rVento').value=14;$('vVento').textContent='0.14';}
+let sway=0;
+function frame(now){
+  const dtRaw=Math.max(0,(now-lastT)/1000);
+  const dt=Math.min(0.05,dtRaw);lastT=now;
+  uniforms.uTime.value=now/1000;
+  /* envelhecimento suave */
+  uniforms.uMature.value+=(matureTarget-uniforms.uMature.value)*Math.min(1,dt*2.2);
+  uniforms.uCurl.value=Math.max(0,uniforms.uMature.value-1.15)*1.5;
+  uniforms.uDroop.value=Math.max(0,uniforms.uMature.value-0.35)*0.5;
+  /* micro detalhe por proximidade */
+  const dist=camera.position.distanceTo(controls.target);
+  const microMix=clamp((0.075-dist)/0.065,0,1);
+  const combine=Math.max(microMix,microTarget);
+  uniforms.uMicro.value=combine;
+  uniforms.uDetail.value=lerp(0.0,1.0,combine)*(micro?1:0.6);
+  uniforms.uCellScale.value=lerp(420,11000,combine);
+  const az=sunAz*Math.PI/180;
+  const elev=faceBottom?-0.30:0.30;
+  const dir=new V3(Math.sin(az)*0.34,elev,-Math.cos(az)*0.42);
+  sun.position.copy(HERO_T).add(dir);
+  uniforms.uSunDirView.value.copy(dir).normalize().transformDirection(camera.matrixWorldInverse);
+  /* contemplativo */
+  if(contem){sway+=dt;controls.autoRotate=true;controls.autoRotateSpeed=0.28;}else controls.autoRotate=false;
+  /* transição de câmera */
+  if(tween.t<1){
+    tween.t=Math.min(1,tween.t+dtRaw/tween.dur);
+    const e=1-Math.pow(1-tween.t,3);
+    camera.position.lerpVectors(tween.from.p,tween.to.p,e);
+    controls.target.lerpVectors(tween.from.t,tween.to.t,e);
+  }
+  controls.update();
+  updateDrops(dt);
+  updateFalls();
+  flowMat.uniforms.uTime.value=now/1000;
+  renderer.setRenderTarget(null);
+  renderer.render(scene,camera);
+  updateLupa();
+  updateLabels();
+  updateScale();
+  /* fps e qualidade automática */
+  ftAcc+=dt;ftN++;
+  if(ftN>=50){
+    fps=ftN/ftAcc;ftAcc=0;ftN=0;
+    if(fps<24&&perfil!=='economico'){perfil='economico';aplicarPerfil(perfil);}
+    else if(fps<45&&perfil==='alto'){perfil='equilibrado';aplicarPerfil(perfil);}
+  }
+  if(!pronto){pronto=true;const o=$('overlay');o.style.opacity='0';setTimeout(()=>o.hidden=true,760);}
+  requestAnimationFrame(frame);
+}
+function fitView(){
+  const R=CFG.LEN*0.66;
+  const vfov=camera.fov*Math.PI/180;
+  const hfov=2*Math.atan(Math.tan(vfov/2)*camera.aspect);
+  const need=R/Math.tan(Math.min(vfov,hfov)/2)*1.05;
+  const d=camera.position.distanceTo(controls.target);
+  if(d<need-1e-5){
+    const k=need/d;
+    const scale=v=>v.clone().sub(HERO_T).multiplyScalar(k).add(HERO_T);
+    HERO.copy(scale(HERO));TOPV.copy(scale(TOPV));BOTV.copy(scale(BOTV));
+    camera.position.copy(scale(camera.position));
+    controls.update();
+  }
+}
+function resize(){
+  const w=innerWidth,h=innerHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+  lupaCam.aspect=1;lupaCam.updateProjectionMatrix();
+  const svg=$('lines');svg.setAttribute('viewBox','0 0 '+w+' '+h);
+  fitView();
+}
+addEventListener('resize',resize);resize();
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();falha('O contexto gráfico foi perdido pelo navegador. Recarregue para tentar novamente.');});
+addEventListener('pagehide',()=>{renderer.dispose();pmrem.dispose();lupaRT.dispose();});
+
+spawnRain(10);
+requestAnimationFrame(frame);
+
+/* ============================ API de QA ============================ */
+window.__folha={
+  get estado(){return estado;},
+  get mature(){return uniforms.uMature.value;},
+  get gotas(){return drops.length;},
+  get gotasInfo(){return drops.map(d=>({u:+d.u.toFixed(4),v:+d.v.toFixed(4),r:+d.r.toFixed(5),fall:+d.fall.toFixed(2)}));},
+  get veias(){return VEINS.length;},
+  get vertexBlade(){return blade.geometry.attributes.position.count;},
+  get vertexVeias(){return veins.geometry.attributes.position.count;},
+  get fps(){return fps;},
+  get mag(){return currentMag;},
+  get dist(){return camera.position.distanceTo(controls.target);},
+  get tweenT(){return {t:tween.t,dur:tween.dur,to:tween.to?tween.to.p.toArray():null};},
+  get camPos(){return camera.position.toArray();},
+  get camTarget(){return controls.target.toArray();},
+  get micro(){return micro;},
+  get fluxo(){return fluxo;},
+  get etiquetas(){return etiquetas;},
+  get lupa(){return lupa;},
+  get erros(){return window.__erros;},
+  get perfil(){return perfil;},
+  get uniforms(){return uniforms;},
+  get faceSuperior(){return $('fSuperior').getAttribute('aria-pressed')==='true';},
+  setEstado, setFace,
+  setMicro(v){if(!!v!==micro)$('mMicro').click();},
+  setFluxo(v){if(!!v!==fluxo)$('mFluxo').click();},
+  gota(u,v){addDrop(u===undefined?0.4:u,v===undefined?0.2:v,0.0008);},
+  chuva(n){spawnRain(n||20);},
+  reset(){$('mReset').click();}
+};
+</script>
+</body>
+</html>

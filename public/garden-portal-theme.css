@@ -1,0 +1,62 @@
+/* The embedded study shares the garden palette and keeps its native controls. */
+html[data-garden-study] {
+  color-scheme: dark;
+  background: var(--garden-study-ground, #17241b);
+  --garden-study-border: rgba(172, 190, 151, 0.28);
+  --garden-study-text: #edf1e6;
+  --garden-study-accent: #a9c28b;
+}
+
+html[data-garden-study] body {
+  background-color: var(--garden-study-ground, #17241b);
+}
+
+html[data-garden-study] :where(aside, .panel, .hud-panel, .controls-panel, .ui-panel, .toolbar, .top-bar, .bottom-bar) {
+  border-color: var(--garden-study-border);
+  backdrop-filter: none !important;
+}
+
+html[data-garden-study] :where(button, [role="button"], input, select):focus-visible {
+  outline: 2px solid var(--garden-study-accent);
+  outline-offset: 3px;
+}
+
+html[data-garden-study] :where(button[aria-pressed="true"], button[aria-selected="true"]) {
+  border-color: var(--garden-study-accent);
+}
+
+html[data-garden-study] :where(input[type="range"], input[type="checkbox"]) {
+  accent-color: var(--garden-study-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-garden-study] :where(button, [role="button"], input, select) {
+    transition-duration: 0ms;
+  }
+}
+
+.garden-study-neighbors {
+  position: fixed;
+  z-index: 2147482990;
+  right: max(0.7rem, env(safe-area-inset-right));
+  top: max(0.7rem, env(safe-area-inset-top));
+  display: flex;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+.garden-study-neighbors > button {
+  pointer-events: auto;
+  min-height: 38px;
+  padding: 0.45rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid #9eb58380;
+  background: #15221aef;
+  color: #f0f3e5;
+  font: 600 12px system-ui, sans-serif;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .garden-study-neighbors > button { min-height: 44px; }
+}

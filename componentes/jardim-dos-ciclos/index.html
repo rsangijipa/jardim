@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR" data-garden-ready="manual">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1e1a16" />
+    <meta
+      name="description"
+      content="Jardim dos Ciclos — Uma estufa botânica contemplativa e interativa em 3D sobre cuidado, crescimento e passagem do tempo."
+    />
+    <title>Jardim dos Ciclos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet" media="print" onload="this.media='all'"
+    />
+  <!-- sangi-projetos3d-polish -->
+<style id="sangi-projetos3d-polish-css">
+@media (max-width: 640px) {
+  button, a[role="button"], select, [role="button"] {
+    min-height: 44px !important;
+    min-width: 44px !important;
+    touch-action: manipulation;
+  }
+  input[type="range"] {
+    min-height: 44px !important;
+    touch-action: pan-x;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+  <body>
+    <div id="root"></div>
+    <script src="../../../../Sistema/shared/sangi-bridge.js" defer></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jardim Botânico 3D — Cena Realista Integrada</title>
+  <link rel="icon" href="data:," />
+  <script>if (location.protocol === 'file:') document.documentElement.dataset.localFile = 'true';</script>
+  <style>
+    #file-help { display:none }
+    html[data-local-file] body { margin:0; background:#101a13; color:#eef4e9; font:1rem/1.65 system-ui,sans-serif }
+    html[data-local-file] #app { display:none }
+    html[data-local-file] #file-help { display:block; max-width:36rem; margin:12vh auto; padding:1.5rem }
+    html[data-local-file] a { color:#b9dd9e }
+  </style>
+  <script src="/Sistema/shared/lake-fish.js"></script>
+</head>
+<body>
+  <main id="file-help">
+    <h1>Abra o jardim com o servidor local</h1>
+    <p>Execute <strong>Abrir Jardim.bat</strong> na pasta do projeto ou rode <code>npm run preview</code> depois de <code>npm run build</code>. Mantenha o terminal aberto durante a visita.</p>
+    <p><a href="http://localhost:4175">Abrir o jardim no navegador</a></p>
+  </main>
+  <div id="app">
+    <canvas id="garden-canvas"></canvas>
+    <div id="hud"></div>
+    <div id="garden-loader" aria-live="polite">
+      <div class="loader-card">
+        <div class="loader-ring"></div>
+        <h2 id="loader-title">Jardim Botânico 3D</h2>
+        <p id="loader-status">Preparando terreno, lago e 21 módulos botânicos…</p>
+        <div class="loader-bar-track">
+          <div id="loader-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
