@@ -5,11 +5,19 @@ import type { LODModuleInstance } from '../types/garden';
 
 const h = (x: number, z: number) => getTerrainHeight(x, z);
 
+const lowMatCache = new Map<string, THREE.MeshLambertMaterial>();
+
 function lowMat(color: number, doubleSide = false): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({
-    color,
-    side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
-  });
+  const key = `${color}|${doubleSide ? 1 : 0}`;
+  let mat = lowMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshLambertMaterial({
+      color,
+      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    });
+    lowMatCache.set(key, mat);
+  }
+  return mat;
 }
 
 export function createAllLODModules(): LODModuleInstance[] {

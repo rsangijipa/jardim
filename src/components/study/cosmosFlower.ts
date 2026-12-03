@@ -109,7 +109,6 @@ const sharedUniforms = {
 
         const map = new THREE.CanvasTexture(colorCanvas);
         map.colorSpace = THREE.SRGBColorSpace;
-        map.encoding = THREE.sRGBEncoding;
         map.anisotropy = 8;
 
         const bumpMap = new THREE.CanvasTexture(bumpCanvas);
@@ -145,7 +144,6 @@ const sharedUniforms = {
 
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.encoding = THREE.sRGBEncoding;
         return tex;
       }
 
@@ -183,7 +181,6 @@ const sharedUniforms = {
 
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.encoding = THREE.sRGBEncoding;
         return tex;
       }
 
@@ -209,7 +206,6 @@ const sharedUniforms = {
 
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.encoding = THREE.sRGBEncoding;
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.repeat.set(1, 3);
         return tex;

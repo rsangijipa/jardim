@@ -59,46 +59,74 @@ const walker = new GardenWalker(camera, canvas, () => {
 walker.place(WALK_START, WALK_LOOK);
 
 // 1. Realistic Garden Base
+setLoader(true, 'Jardim Botânico 3D', 'Construindo terreno, céu e vegetação…', 20, false);
 const gardenBase = new GardenBase(scene, renderer, maxQuality === 2 ? camera : undefined);
 gardenBase.setGrassDensity(grassDensities[quality]);
 gardenBase.setShadowResolution([512, 1024, 2048][quality]);
 
 // 2. Always-on Central Pond Ecosystem
+setLoader(true, 'Jardim Botânico 3D', 'Preparando lago e reflexos…', 45, false);
 const pond = new WaterPond(gardenBase.sunDir, renderer);
 pond.group.userData.componentId = 'lago';
 scene.add(pond.group);
 gardenBase.bindShadows(pond.group);
 
 // 3. Distance-Based LOD & Lazy GPU Streaming Manager for all 20 botanical/structure modules
+setLoader(true, 'Jardim Botânico 3D', 'Registrando 20 módulos botânicos LOD…', 70, false);
 const lodManager = new LODStreamingManager((object) => gardenBase.bindShadows(object));
 for (const mod of createAllLODModules()) {
   lodManager.register(mod);
 }
 scene.add(lodManager.root);
+setLoader(true, 'Jardim Botânico 3D', 'Finalizando primeiro quadro…', 90, false);
 
-// Ambient sunlit pollen motes
+// Ambient sunlit pollen motes (animated on GPU)
 const rng = mulberry32(2026);
 const moteCount = 140;
 const motePos = new Float32Array(moteCount * 3);
+const motePhase = new Float32Array(moteCount);
 for (let i = 0; i < moteCount; i++) {
   motePos[i * 3] = (rng() - 0.5) * 24;
   motePos[i * 3 + 1] = 0.4 + rng() * 5.2;
   motePos[i * 3 + 2] = (rng() - 0.5) * 24;
+  motePhase[i] = i * 0.73;
 }
 const moteGeo = new THREE.BufferGeometry();
 moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-const motes = new THREE.Points(
-  moteGeo,
-  new THREE.PointsMaterial({
-    size: 0.06,
-    map: createSoftGlowTexture(64),
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    color: 0xfff3c4,
-  })
-);
+moteGeo.setAttribute('aPhase', new THREE.BufferAttribute(motePhase, 1));
+const moteUniforms = {
+  uMoteTime: { value: 0 },
+  uMoteWind: { value: 1 },
+};
+const moteMat = new THREE.PointsMaterial({
+  size: 0.06,
+  map: createSoftGlowTexture(64),
+  transparent: true,
+  opacity: 0.55,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  color: 0xfff3c4,
+});
+moteMat.onBeforeCompile = (shader) => {
+  shader.uniforms.uMoteTime = moteUniforms.uMoteTime;
+  shader.uniforms.uMoteWind = moteUniforms.uMoteWind;
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      attribute float aPhase;
+      uniform float uMoteTime;
+      uniform float uMoteWind;`
+    )
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      transformed.x = mod(transformed.x + uMoteTime * 0.08 * uMoteWind + sin(uMoteTime * 0.4 + aPhase) * 0.35 + 12.0, 24.0) - 12.0;
+      transformed.y = 0.35 + mod(transformed.y + cos(uMoteTime * 0.55 + aPhase * 0.7) * 0.25 - 0.35, 4.8);`
+    );
+};
+moteMat.customProgramCacheKey = () => 'pollen-motes';
+const motes = new THREE.Points(moteGeo, moteMat);
 scene.add(motes);
 
 // Portal Overlay for 100%-faithful original HTML components
@@ -660,16 +688,8 @@ function animate(timestamp: number): void {
   lodManager.update(camera.position, dt, elapsed, windStrength);
   previewPlates.update(camera, elapsed, Boolean(activePortal));
 
-  const mp = moteGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < mp.count; i++) {
-    let x = mp.getX(i) + Math.sin(elapsed * 0.4 + i) * dt * 0.12 * windStrength;
-    let y = mp.getY(i) + Math.cos(elapsed * 0.6 + i * 0.7) * dt * 0.06;
-    if (x > 12) x = -12;
-    if (x < -12) x = 12;
-    if (y < 0.3) y = 4.5;
-    mp.setXY(i, x, y);
-  }
-  mp.needsUpdate = true;
+  moteUniforms.uMoteTime.value = elapsed;
+  moteUniforms.uMoteWind.value = windStrength;
 
   // Update world matrices and shadow maps in the main pass before the first reflection.
   if (firstFrameRendered && elapsed - lastReflection >= (quality === 0 ? 1 / 12 : 1 / 24)) {
@@ -701,6 +721,14 @@ function animate(timestamp: number): void {
     );
   }
 }
+
+const reticle = document.createElement('div');
+reticle.className = 'garden-reticle';
+reticle.setAttribute('aria-hidden', 'true');
+document.body.append(reticle);
+document.addEventListener('pointerlockchange', () => {
+  reticle.classList.toggle('visible', document.pointerLockElement === canvas && !activePortal);
+});
 
 document.addEventListener('visibilitychange', syncRenderLoop);
 canvas.addEventListener('webglcontextlost', (event) => {

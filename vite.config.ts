@@ -99,4 +99,15 @@ function gardenStudies(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [gardenStudies()] });
+export default defineConfig({
+  plugins: [gardenStudies()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'vendor-three';
+        },
+      },
+    },
+  },
+});

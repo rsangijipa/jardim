@@ -76,7 +76,6 @@ const macroVariation = (material) => material;
             ctx.restore();
             const bMap = new THREE.CanvasTexture(c);
     bMap.colorSpace = THREE.SRGBColorSpace;
-            bMap.encoding = THREE.sRGBEncoding;
             bMap.anisotropy = 4;
             const bBundle = { map: bMap, bumpMap: base.bumpMap, roughnessMap: base.roughnessMap };
             this.cache.set(key, bBundle);
@@ -200,7 +199,6 @@ const macroVariation = (material) => material;
 
           const map = new THREE.CanvasTexture(albedoCanvas);
     map.colorSpace = THREE.SRGBColorSpace;
-          map.encoding = THREE.sRGBEncoding;
           map.anisotropy = 4;
 
           const bumpMap = new THREE.CanvasTexture(bumpCanvas);
@@ -247,7 +245,6 @@ const macroVariation = (material) => material;
 
           const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-          tex.encoding = THREE.sRGBEncoding;
           this.cache.set(key, tex);
           return tex;
         },
@@ -295,7 +292,6 @@ const macroVariation = (material) => material;
 
           const map = new THREE.CanvasTexture(aCanvas);
     map.colorSpace = THREE.SRGBColorSpace;
-          map.encoding = THREE.sRGBEncoding;
           const bumpMap = new THREE.CanvasTexture(bCanvas);
           const bundle = { map, bumpMap };
           this.cache.set(key, bundle);
@@ -326,7 +322,6 @@ const macroVariation = (material) => material;
           ctx.putImageData(img, 0, 0);
           const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-          tex.encoding = THREE.sRGBEncoding;
           this.cache.set(key, tex);
           return tex;
         },

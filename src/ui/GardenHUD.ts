@@ -16,9 +16,12 @@ export class GardenHUD {
   private detailCard: HTMLDivElement;
   private pinElements = new Map<string, HTMLButtonElement>();
   private gpuStatsEl: HTMLSpanElement;
+  private catalogDrawer: HTMLDivElement;
+  private catalogBtn: HTMLButtonElement;
   private readonly pinPosition = new THREE.Vector3();
   private showLabels = true;
   private zenMode = false;
+  private catalogOpen = false;
 
   constructor(
     container: HTMLElement,
@@ -94,6 +97,18 @@ export class GardenHUD {
     };
     controls.appendChild(overviewBtn);
 
+    const catalogBtn = document.createElement('button');
+    catalogBtn.className = 'hud-btn';
+    catalogBtn.type = 'button';
+    catalogBtn.textContent = `Estudos (${components.length})`;
+    catalogBtn.setAttribute('aria-expanded', 'false');
+    catalogBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.toggleCatalog();
+    };
+    this.catalogBtn = catalogBtn;
+    controls.appendChild(catalogBtn);
+
     const zenBtn = document.createElement('button');
     zenBtn.className = 'hud-btn';
     zenBtn.textContent = 'Zen (H)';
@@ -132,10 +147,65 @@ export class GardenHUD {
       this.pinLayer.appendChild(pin);
     }
     this.root.appendChild(this.pinLayer);
+
+    // Quick-jump catalog drawer grouped by zone
+    this.catalogDrawer = document.createElement('div');
+    this.catalogDrawer.className = 'hud-catalog-drawer';
+    this.catalogDrawer.hidden = true;
+    const zones = new Map<string, GardenComponentMeta[]>();
+    for (const comp of components) {
+      const list = zones.get(comp.zone) ?? [];
+      list.push(comp);
+      zones.set(comp.zone, list);
+    }
+    for (const [zone, items] of zones) {
+      const section = document.createElement('div');
+      section.className = 'hud-catalog-zone';
+      const title = document.createElement('div');
+      title.className = 'hud-catalog-zone-title';
+      title.textContent = zone;
+      section.appendChild(title);
+      for (const comp of items) {
+        const itemBtn = document.createElement('button');
+        itemBtn.type = 'button';
+        itemBtn.className = 'hud-catalog-item';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = comp.name;
+        const speciesSpan = document.createElement('small');
+        speciesSpan.textContent = comp.species;
+        itemBtn.append(nameSpan, speciesSpan);
+        itemBtn.onclick = () => {
+          this.toggleCatalog(false);
+          this.select(comp, true);
+        };
+        section.appendChild(itemBtn);
+      }
+      this.catalogDrawer.appendChild(section);
+    }
+    this.root.appendChild(this.catalogDrawer);
+
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.catalogOpen) return;
+      const target = e.target as Node | null;
+      if (target && !this.catalogDrawer.contains(target) && target !== this.catalogBtn) {
+        this.toggleCatalog(false);
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.catalogOpen) this.toggleCatalog(false);
+    });
+  }
+
+  public toggleCatalog(force?: boolean): void {
+    this.catalogOpen = force ?? !this.catalogOpen;
+    this.catalogDrawer.hidden = !this.catalogOpen;
+    this.catalogBtn.classList.toggle('active', this.catalogOpen);
+    this.catalogBtn.setAttribute('aria-expanded', String(this.catalogOpen));
   }
 
   public toggleZen(): void {
     this.zenMode = !this.zenMode;
+    if (this.zenMode && this.catalogOpen) this.toggleCatalog(false);
     this.root.classList.toggle('zen', this.zenMode);
   }
 
