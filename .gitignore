@@ -1,9 +1,9 @@
 # Dependencies
 node_modules/
 
-# Build output
-dist/
-dist-ssr/
+# Build output (root only; componentes/jardim-dos-ciclos/dist is a prebuilt study)
+/dist/
+/dist-ssr/
 
 # Vite / cache
 .vite/
