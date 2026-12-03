@@ -632,6 +632,7 @@ export function createAllLODModules(): LODModuleInstance[] {
         // Capítulo real do estudo (cabeça do Cosmos) no lugar do conjunto de discos.
         const flower = createCosmosFlower();
         flower.group.position.set(0, 0.62, 0);
+        mergeStaticTree(flower.group, new Set());
         return { object: flower.group, update: (dt, el, w) => flower.update(dt, el, w) };
       }),
     },

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticTree } from './mergeStaticMeshes';
 import type { BuildGardenDetail, LODModuleInstance } from '../types/garden';
 
 interface ManagedEntry {
@@ -42,14 +43,19 @@ export class LODStreamingManager {
   private prioritized: ManagedEntry | undefined;
   private nextUpgrade = 0;
   private activeHighIds = new Set<string>();
+  public version = 0;
 
-  constructor(private readonly onAttach?: (object: THREE.Object3D) => void) {}
+  constructor(
+    private readonly onAttach?: (object: THREE.Object3D) => void,
+    private readonly onPrepareRender?: (object: THREE.Object3D) => Promise<unknown>
+  ) {}
 
   public register(spec: LODModuleInstance): void {
     const anchor = new THREE.Group();
     anchor.position.copy(spec.position);
     anchor.userData.componentId = spec.id;
     const lowObj = spec.buildLowRes();
+    mergeStaticTree(lowObj, new Set());
     this.onAttach?.(lowObj);
     anchor.add(lowObj);
     this.root.add(anchor);
@@ -120,6 +126,7 @@ export class LODStreamingManager {
         entry.lowObj.visible = true;
         entry.state = 'low';
         this.activeHighIds.delete(entry.spec.id);
+        this.version++;
       }
       if (entry.state === 'high') {
         entry.highUpdate?.(dt, elapsed, windStrength);
@@ -143,17 +150,28 @@ export class LODStreamingManager {
     }
 
     // Build only while the camera is still nearby, with time between heavy upgrades.
-    this.nextUpgrade = elapsed + 0.12;
+    this.nextUpgrade = elapsed + 0.2;
+    target.loadingDetail = true;
     try {
       const built = target.buildDetail();
-      target.highObj = built.object;
-      target.highUpdate = built.update;
       this.onAttach?.(built.object);
-      target.anchor.add(built.object);
-      target.lowObj.visible = false;
-      target.state = 'high';
-      this.activeHighIds.add(target.spec.id);
+      const attachNow = () => {
+        target.loadingDetail = false;
+        target.highObj = built.object;
+        target.highUpdate = built.update;
+        target.anchor.add(built.object);
+        target.lowObj.visible = false;
+        target.state = 'high';
+        this.activeHighIds.add(target.spec.id);
+        this.version++;
+      };
+      if (this.onPrepareRender) {
+        void this.onPrepareRender(built.object).then(attachNow, attachNow);
+      } else {
+        attachNow();
+      }
     } catch (error) {
+      target.loadingDetail = false;
       target.detailUnavailable = true;
       console.warn('Falha ao montar detalhe:', target.spec.id, error);
     }

@@ -54,6 +54,8 @@ let qualityMode: QualityProfile | 'auto' = 'auto';
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityRatios[quality]));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -93,7 +95,10 @@ const gardenAudio = new GardenAudio();
 
 // 4. Distance-Based LOD & Lazy GPU Streaming Manager
 setLoader(true, 'Jardim Botânico 3D', 'Registrando 21 módulos botânicos LOD…', 70, false);
-const lodManager = new LODStreamingManager((object) => gardenBase.bindShadows(object));
+const lodManager = new LODStreamingManager(
+  (object) => gardenBase.bindShadows(object),
+  (object) => renderer.compileAsync(object, camera, scene)
+);
 for (const mod of createAllLODModules()) {
   lodManager.register(mod);
 }
@@ -376,6 +381,7 @@ const hud = new GardenHUD(hudRoot, catalog, {
     gardenBase.setTimeOfDay(timeOfDay, weather);
     ambientLife.setAtmosphere(timeOfDay, weather);
     gardenAudio.setAtmosphere(timeOfDay, weather);
+    renderer.shadowMap.needsUpdate = true;
     lifecycle.broadcastEnvironment();
   },
   onWeatherChange: (nextWeather) => {
@@ -385,6 +391,7 @@ const hud = new GardenHUD(hudRoot, catalog, {
     weatherSystem.setWeather(weather);
     ambientLife.setAtmosphere(timeOfDay, weather);
     gardenAudio.setAtmosphere(timeOfDay, weather);
+    renderer.shadowMap.needsUpdate = true;
     lifecycle.broadcastEnvironment();
   },
   onWindChange: (w) => {
@@ -562,6 +569,18 @@ let recoverySamples = 0;
 let qualityTimer = 0;
 let smoothedFrame = 16.7;
 const lookDir = new THREE.Vector3();
+const lastReflPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+const lastReflQuat = new THREE.Quaternion();
+const lastShadowPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+const lastShadowQuat = new THREE.Quaternion();
+let lastShadowUpdate = -Infinity;
+let lastLodVersion = -1;
+const reflectionExclusions = [
+  ...gardenBase.getReflectionExclusions(),
+  ambientLife.group,
+  weatherSystem.group,
+  motes,
+];
 
 function syncRenderLoop(): void {
   const paused =
@@ -642,9 +661,29 @@ function animate(timestamp: number): void {
   moteUniforms.uMoteTime.value = elapsed;
   moteUniforms.uMoteWind.value = windStrength;
 
-  if (firstFrameRendered && elapsed - lastReflection >= (quality === 0 ? 1 / 12 : 1 / 24)) {
-    pond.renderReflection(renderer, scene, camera);
-    lastReflection = elapsed;
+  const camMoved =
+    camera.position.distanceToSquared(lastReflPos) > 1e-4 ||
+    Math.abs(camera.quaternion.dot(lastReflQuat)) < 0.9999;
+
+  const shadowCamMoved =
+    camera.position.distanceToSquared(lastShadowPos) > 1e-4 ||
+    Math.abs(camera.quaternion.dot(lastShadowQuat)) < 0.9999;
+  if (!firstFrameRendered || shadowCamMoved || lodManager.version !== lastLodVersion || elapsed - lastShadowUpdate >= 0.25) {
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowPos.copy(camera.position);
+    lastShadowQuat.copy(camera.quaternion);
+    lastLodVersion = lodManager.version;
+    lastShadowUpdate = elapsed;
+  }
+
+  if (firstFrameRendered) {
+    const minInterval = camMoved ? (quality === 0 ? 1 / 12 : 1 / 20) : 0.4;
+    if (elapsed - lastReflection >= minInterval) {
+      pond.renderReflection(renderer, scene, camera, reflectionExclusions);
+      lastReflection = elapsed;
+      lastReflPos.copy(camera.position);
+      lastReflQuat.copy(camera.quaternion);
+    }
   }
   sceneCalls = finish.render(renderer, scene, camera, quality >= 2);
   if (!flying) lifecycle.completeApproach();

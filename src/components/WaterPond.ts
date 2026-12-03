@@ -63,7 +63,7 @@ export class WaterPond implements UpdatableComponent {
   private reflectionTarget = new THREE.Vector3();
   private reflectionCam = new THREE.PerspectiveCamera();
   private fish: FishAgent[] = [];
-  private reeds: THREE.Object3D[] = [];
+  private reedUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
 
   constructor(private sunDir: THREE.Vector3, renderer: THREE.WebGLRenderer) {
     this.reflectionRT = new THREE.WebGLRenderTarget(512, 512, {
@@ -82,7 +82,7 @@ export class WaterPond implements UpdatableComponent {
       uShallowColor: { value: new THREE.Color(0x28675c) },
     };
 
-    const waterGeo = new THREE.PlaneGeometry(15.5, 15.5, 64, 64);
+    const waterGeo = new THREE.PlaneGeometry(15.5, 15.5, 40, 40);
     waterGeo.rotateX(-Math.PI / 2);
 
     const waterMat = new THREE.ShaderMaterial({
@@ -178,7 +178,7 @@ export class WaterPond implements UpdatableComponent {
     this.buildReeds();
     this.buildFish(renderer);
     // Ao final da montagem: funde folhas/pétalas estáticas; peixes e juncos animados ficam de fora.
-    mergeStaticTree(this.group, new Set<THREE.Object3D>([...this.fish.map((f) => f.group), ...this.reeds]));
+    mergeStaticTree(this.group, new Set<THREE.Object3D>(this.fish.map((f) => f.group)));
   }
 
   private buildShoreRocks(): void {
@@ -337,40 +337,68 @@ export class WaterPond implements UpdatableComponent {
 
   private buildReeds(): void {
     const rng = mulberry32(444);
+    const applyReedSway = (mat: THREE.MeshStandardMaterial, key: string) => {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uReedTime = this.reedUniforms.uTime;
+        shader.uniforms.uReedWind = this.reedUniforms.uWind;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', `#include <common>\nuniform float uReedTime;\nuniform float uReedWind;`)
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            #ifdef USE_INSTANCING
+              float reedPhase = instanceMatrix[3][0] * 1.3 + instanceMatrix[3][2] * 1.7;
+              float sway = sin(uReedTime * 1.65 + reedPhase) * 0.048 * uReedWind;
+              float h = max(0.0, transformed.y);
+              transformed.x += sway * h * h;
+            #endif`
+          );
+      };
+      mat.customProgramCacheKey = () => key;
+    };
+
     const stalkMat = new THREE.MeshStandardMaterial({ color: 0x4b6e2f, roughness: 0.75 });
     const headMat = new THREE.MeshStandardMaterial({ color: 0x4b2f1c, roughness: 0.92 });
+    applyReedSway(stalkMat, 'pond-reed-stalk');
+    applyReedSway(headMat, 'pond-reed-head');
+
     const stalkGeo = new THREE.CylinderGeometry(0.012, 0.018, 1.1, 6);
     stalkGeo.translate(0, 0.55, 0);
-    const headGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.18, 8);
+    const headGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.18, 7);
+    headGeo.translate(0, 0.92, 0);
 
     const clumps = 14;
+    const maxStalks = clumps * 6;
+    const maxHeads = clumps * 2;
+    const stalkMesh = new THREE.InstancedMesh(stalkGeo, stalkMat, maxStalks);
+    const headMesh = new THREE.InstancedMesh(headGeo, headMat, maxHeads);
+    stalkMesh.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    let sIdx = 0;
+    let hIdx = 0;
     for (let c = 0; c < clumps; c++) {
       const ang = (c / clumps) * Math.PI * 2 + 0.3;
-      // Leave space around jetty
       if (Math.abs(ang - Math.PI) < 0.45) continue;
       const r = pondShoreRadius(ang) - 0.35;
       const cx = POND_CENTER_X + Math.cos(ang) * r;
       const cz = POND_CENTER_Z + Math.sin(ang) * r;
       const baseY = getTerrainHeight(cx, cz);
 
-      const clump = new THREE.Group();
-      clump.position.set(cx, baseY, cz);
       for (let i = 0; i < 6; i++) {
-        const s = new THREE.Mesh(stalkGeo, stalkMat);
-        s.position.set((rng() - 0.5) * 0.35, 0, (rng() - 0.5) * 0.35);
-        s.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI, (rng() - 0.5) * 0.22);
-        s.scale.y = 0.75 + rng() * 0.55;
-        s.castShadow = true;
+        dummy.position.set(cx + (rng() - 0.5) * 0.35, baseY, cz + (rng() - 0.5) * 0.35);
+        dummy.rotation.set((rng() - 0.5) * 0.22, rng() * Math.PI, (rng() - 0.5) * 0.22);
+        dummy.scale.set(1, 0.75 + rng() * 0.55, 1);
+        dummy.updateMatrix();
+        stalkMesh.setMatrixAt(sIdx++, dummy.matrix);
         if (i < 2) {
-          const head = new THREE.Mesh(headGeo, headMat);
-          head.position.y = 0.92;
-          s.add(head);
+          headMesh.setMatrixAt(hIdx++, dummy.matrix);
         }
-        clump.add(s);
       }
-      this.reeds.push(clump);
-      this.group.add(clump);
     }
+    stalkMesh.count = sIdx;
+    headMesh.count = hIdx;
+    this.group.add(stalkMesh, headMesh);
   }
 
   private buildFish(renderer: THREE.WebGLRenderer): void {
@@ -396,7 +424,12 @@ export class WaterPond implements UpdatableComponent {
     }
   }
 
-  public renderReflection(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  public renderReflection(
+    renderer: THREE.WebGLRenderer,
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    hideDuringReflection: THREE.Object3D[] = []
+  ): void {
     this.reflectionCam.copy(camera);
     this.reflectionCam.position.y = -camera.position.y;
     this.reflectionForward.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -416,6 +449,16 @@ export class WaterPond implements UpdatableComponent {
     const prevTarget = renderer.getRenderTarget();
     const updateShadows = renderer.shadowMap.autoUpdate;
     this.waterMesh.visible = false;
+    const prevFishVis = this.fish.map((f) => {
+      const vis = f.group.visible;
+      f.group.visible = false;
+      return vis;
+    });
+    const prevExtVis = hideDuringReflection.map((obj) => {
+      const vis = obj.visible;
+      obj.visible = false;
+      return vis;
+    });
     try {
       renderer.shadowMap.autoUpdate = false;
       renderer.setRenderTarget(this.reflectionRT);
@@ -424,6 +467,8 @@ export class WaterPond implements UpdatableComponent {
       renderer.setRenderTarget(prevTarget);
       renderer.shadowMap.autoUpdate = updateShadows;
       this.waterMesh.visible = true;
+      this.fish.forEach((f, idx) => { f.group.visible = prevFishVis[idx]; });
+      hideDuringReflection.forEach((obj, idx) => { obj.visible = prevExtVis[idx]; });
     }
   }
 
@@ -435,6 +480,8 @@ export class WaterPond implements UpdatableComponent {
     this.waterUniforms.uTime.value = elapsed;
     this.waterUniforms.uWind.value = windStrength;
     this.waterUniforms.uSunDir.value.copy(this.sunDir);
+    this.reedUniforms.uTime.value = elapsed;
+    this.reedUniforms.uWind.value = windStrength;
 
     for (const f of this.fish) {
       const a = f.centerAngle + elapsed * f.speed;
@@ -450,10 +497,6 @@ export class WaterPond implements UpdatableComponent {
       f.body.rotation.z = Math.sin(stroke * 0.48) * 0.052;
       f.fins[0].rotation.z = Math.sin(stroke - 0.6) * 0.20;
       f.fins[1].rotation.z = -Math.sin(stroke - 0.2) * 0.20;
-    }
-
-    for (let i = 0; i < this.reeds.length; i++) {
-      this.reeds[i].rotation.z = Math.sin(elapsed * 1.6 + i) * 0.045 * windStrength;
     }
   }
 }

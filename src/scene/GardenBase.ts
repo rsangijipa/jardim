@@ -168,7 +168,8 @@ export class GardenBase {
   public readonly hemiLight: THREE.HemisphereLight;
   public readonly sunDir = new THREE.Vector3(0.5, 0.7, 0.4).normalize();
   public readonly skyUniforms: Record<string, THREE.IUniform>;
-  private grass: THREE.InstancedMesh | null = null;
+  public grass: THREE.InstancedMesh | null = null;
+  private groundcoverMesh: THREE.InstancedMesh | null = null;
   private grassCount = 0;
   private grassUniforms = { uTime: { value: 0 }, uWind: { value: 1.0 } };
   private terrainUniforms = { uTime: { value: 0 } };
@@ -323,7 +324,7 @@ export class GardenBase {
 
   private buildTerrain(): void {
     const size = 56;
-    const segs = 160;
+    const segs = 112;
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
 
@@ -488,8 +489,8 @@ export class GardenBase {
 
   private buildMeadowGrass(): void {
     const rng = mulberry32(909);
-    // Tapered curved grass blade geometry
-    const bladeGeo = new THREE.PlaneGeometry(0.052, 0.28, 1, 4);
+    // Tapered curved grass blade geometry (3 segments saves 25% grass triangles)
+    const bladeGeo = new THREE.PlaneGeometry(0.052, 0.28, 1, 3);
     bladeGeo.translate(0, 0.14, 0);
     const pos = bladeGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -616,6 +617,7 @@ export class GardenBase {
       }
     }
     plants.count = instance;
+    this.groundcoverMesh = plants;
     this.group.add(plants);
   }
 
@@ -681,7 +683,7 @@ export class GardenBase {
     crowns.receiveShadow = true;
 
     // Cartões de folha com alpha em volta do núcleo: uma única InstancedMesh para todas as copas.
-    const CARDS_PER_LOBE = 94;
+    const CARDS_PER_LOBE = 68;
     const leafGeo = new THREE.PlaneGeometry(1, 0.62);
     leafGeo.translate(0, 0.31, 0);
     const leafMat = new THREE.MeshStandardMaterial({
@@ -692,7 +694,8 @@ export class GardenBase {
       metalness: 0.0,
     });
     const cards = new THREE.InstancedMesh(leafGeo, leafMat, count * 4 * CARDS_PER_LOBE);
-    cards.castShadow = true;
+    // Inner crown lobes and trunks cast canopy shadows; skipping alpha-tested leaf cards in shadow passes avoids 2x40k alpha discards/frame.
+    cards.castShadow = false;
     cards.receiveShadow = true;
     const cardDummy = new THREE.Object3D();
     const cardColor = new THREE.Color();
@@ -764,7 +767,7 @@ export class GardenBase {
           const shell = 0.5 + rng() * 0.56;
           const local = new THREE.Vector3(s * Math.cos(th), u, s * Math.sin(th)).multiplyScalar(shell);
           local.multiply(radii).applyEuler(dummy.rotation).add(dummy.position);
-          const leafSize = width * (0.44 + rng() * 0.22);
+          const leafSize = width * (0.50 + rng() * 0.24);
           cardDummy.position.copy(local);
           cardDummy.rotation.set(rng() * Math.PI * 2, rng() * Math.PI * 2, rng() * Math.PI * 2);
           cardDummy.scale.setScalar(leafSize);
@@ -809,9 +812,20 @@ export class GardenBase {
       leg.castShadow = true;
       bench.add(leg);
     }
+    bench.name = 'GardenBench';
+    mergeStaticMeshes(bench);
     this.group.add(bench);
 
     // 4 Warm Pathway Lanterns along the stepping-stone path
+    const lanternGroup = new THREE.Group();
+    lanternGroup.name = 'PathLanterns';
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: 0xffe4a8,
+      emissive: 0xffb347,
+      emissiveIntensity: 0.6,
+      roughness: 0.2,
+    });
+    this.lanternMats.push(bulbMat);
     const lanternCoords: [number, number][] = [
       [-0.75, 11.2],
       [2.15, 4.4],
@@ -820,33 +834,25 @@ export class GardenBase {
     ];
     for (const [lx, lz] of lanternCoords) {
       const ly = getTerrainHeight(lx, lz);
-      const lantern = new THREE.Group();
-      lantern.position.set(lx, ly, lz);
 
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, 0.56, 8), ironMat);
-      post.position.y = 0.28;
+      post.position.set(lx, ly + 0.28, lz);
       post.castShadow = true;
 
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.08, 6), ironMat);
-      cap.position.y = 0.68;
+      cap.position.set(lx, ly + 0.68, lz);
 
-      const bulbMat = new THREE.MeshStandardMaterial({
-        color: 0xffe4a8,
-        emissive: 0xffb347,
-        emissiveIntensity: 0.6,
-        roughness: 0.2,
-      });
       const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 8), bulbMat);
-      bulb.position.y = 0.59;
+      bulb.position.set(lx, ly + 0.59, lz);
 
       const ptLight = new THREE.PointLight(0xffb95c, 0.35, 5.5, 2.0);
-      ptLight.position.y = 0.6;
+      ptLight.position.set(lx, ly + 0.6, lz);
       this.lanternLights.push(ptLight);
-      this.lanternMats.push(bulbMat);
 
-      lantern.add(post, bulb, cap, ptLight);
-      this.group.add(lantern);
+      lanternGroup.add(post, bulb, cap, ptLight);
     }
+    mergeStaticMeshes(lanternGroup);
+    this.group.add(lanternGroup);
   }
 
   private buildEntrancePortal(): void {
@@ -914,6 +920,8 @@ export class GardenBase {
     plaque.position.set(1.45, 1.15, -0.1);
     plaque.rotation.y = Math.PI;
     portal.add(plaque);
+    portal.name = 'EntrancePortal';
+    mergeStaticMeshes(portal);
 
     this.group.add(portal);
   }
@@ -941,7 +949,9 @@ export class GardenBase {
     }
     frondGeo.computeVertexNormals();
 
-    // 5 tropical palms framing the conservatory, pond, and entrance
+    // 5 tropical palms framing the conservatory, pond, and entrance (merged into 2 draw calls)
+    const palmsGroup = new THREE.Group();
+    palmsGroup.name = 'TropicalPalms';
     const palmSpots: [number, number, number, number][] = [
       [11.4, -3.2, 5.4, 0.14],
       [9.6, -9.8, 4.7, -0.11],
@@ -979,8 +989,20 @@ export class GardenBase {
         palm.add(frondGroup);
       }
       mergeStaticMeshes(palm);
-      this.group.add(palm);
+      palmsGroup.add(palm);
     }
+    for (const palm of [...palmsGroup.children]) {
+      palm.updateMatrix();
+      for (const piece of [...palm.children]) {
+        if (piece instanceof THREE.Mesh) {
+          piece.applyMatrix4(palm.matrix);
+          palmsGroup.add(piece);
+        }
+      }
+      palmsGroup.remove(palm);
+    }
+    mergeStaticMeshes(palmsGroup);
+    this.group.add(palmsGroup);
 
     // Instanced woodland dry leaves & understory ferns
     const leafMat = getWaxyFoliageMaterial(0x7c5a34, true);
@@ -1079,6 +1101,8 @@ export class GardenBase {
       rail.castShadow = true;
       fenceGroup.add(rail);
     }
+    fenceGroup.name = 'PondFence';
+    mergeStaticMeshes(fenceGroup);
     this.group.add(fenceGroup);
 
     // Purple pontederia (pickerelweed) flower spikes with stems & heart leaves along the pond shore
@@ -1314,6 +1338,13 @@ export class GardenBase {
 
   public setGrassDensity(fraction: number): void {
     if (this.grass) this.grass.count = Math.floor(this.grassCount * fraction);
+  }
+
+  public getReflectionExclusions(): THREE.Object3D[] {
+    const list: THREE.Object3D[] = [];
+    if (this.grass) list.push(this.grass);
+    if (this.groundcoverMesh) list.push(this.groundcoverMesh);
+    return list;
   }
 
   public update(elapsed: number, windStrength: number): void {

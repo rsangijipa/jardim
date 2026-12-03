@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStaticTree } from '../engine/mergeStaticMeshes';
 import { getAgedWoodMaterial, getOxidizedIronMaterial } from '../materials/NaturalMaterials';
 import { mulberry32 } from '../utils/noise';
 import { makeCanvas } from '../utils/proceduralTextures';
@@ -403,6 +404,7 @@ export class TreehouseCabin implements UpdatableComponent {
     this.group.add(owl);
 
     this.group.add(deckGroup);
+    mergeStaticTree(this.group, new Set([this.swingPivot, this.owlHead]));
   }
 
   public update(_dt: number, elapsed: number, windStrength: number): void {

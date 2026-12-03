@@ -472,12 +472,10 @@ export function createCosmosFlower(): CosmosFlowerDetail {
 
       const interactiveMeshes = [];
 
-      // --- A. 8 Overlapping Ray Petals ---
+      // --- A. 8 Overlapping Ray Petals (2 shared materials for organic variation without 8x shader compiles) ---
       const petalCount = 8;
-      for (let i = 0; i < petalCount; i++) {
-        const angle = (i / petalCount) * Math.PI * 2 + 0.16;
-        const pGeo = createCosmosPetalGeometry(i + 1.3);
-        const pMat = new THREE.MeshStandardMaterial({
+      const petalMats = [0, 1].map((idx) => {
+        const m = new THREE.MeshStandardMaterial({
           map: petalTex.map,
           bumpMap: petalTex.bumpMap,
           bumpScale: 0.032,
@@ -485,20 +483,21 @@ export function createCosmosFlower(): CosmosFlowerDetail {
           metalness: 0.02,
           side: THREE.DoubleSide
         });
-
-        // Vary warm hue slightly per petal for natural organic realism
-        const hueShift = (i % 2 === 0 ? 1.0 : 0.96);
-        pMat.color.setRGB(1.0, 0.9 * hueShift, 0.82);
-
-        enhanceWithBotanicalSSS(pMat, {
+        const hueShift = idx === 0 ? 1.0 : 0.96;
+        m.color.setRGB(1.0, 0.9 * hueShift, 0.82);
+        enhanceWithBotanicalSSS(m, {
           sssColor: 0xff6a00,
           sssScale: 0.72,
           windAmp: 0.14,
-          phase: i * 0.85,
+          phase: idx * 0.85,
           thicknessMap: petalTex.thicknessMap
         });
-
-        const petal = new THREE.Mesh(pGeo, pMat);
+        return m;
+      });
+      for (let i = 0; i < petalCount; i++) {
+        const angle = (i / petalCount) * Math.PI * 2 + 0.16;
+        const pGeo = createCosmosPetalGeometry(i + 1.3);
+        const petal = new THREE.Mesh(pGeo, petalMats[i % 2]);
         petal.castShadow = true;
         petal.receiveShadow = true;
         petal.userData.part = 'petals';
