@@ -5,11 +5,25 @@ import { getTerrainHeight, POND_CENTER_X, POND_CENTER_Z, pondShoreRadius } from 
 const EYE_HEIGHT = 1.64;
 const walkKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft']);
 
+const SOLID_OBSTACLES: ReadonlyArray<{ x: number; z: number; r: number }> = [
+  { x: -1.45, z: 14.3, r: 0.48 }, // Portal esquerda
+  { x: 1.45, z: 14.3, r: 0.48 },  // Portal direita
+  { x: 7.5, z: -6.5, r: 2.7 },    // Estufa
+  { x: 2.2, z: -9.5, r: 0.6 },    // Ipê-Rosa
+  { x: -7.5, z: -7.0, r: 0.9 },   // Tronco com Musgo
+  { x: 10.2, z: 2.5, r: 1.1 },    // Pérgola Bougainvillea
+  { x: -1.8, z: -3.4, r: 0.78 },   // Banco do lago
+];
+
 function walkable(x: number, z: number): boolean {
   if (Math.hypot(x, z) > 16.5) return false;
   const dx = x - POND_CENTER_X;
   const dz = z - POND_CENTER_Z;
-  return Math.hypot(dx, dz) > pondShoreRadius(Math.atan2(dz, dx)) + 0.24;
+  if (Math.hypot(dx, dz) <= pondShoreRadius(Math.atan2(dz, dx)) + 0.24) return false;
+  for (const obs of SOLID_OBSTACLES) {
+    if (Math.hypot(x - obs.x, z - obs.z) < obs.r) return false;
+  }
+  return true;
 }
 
 export class GardenWalker {
@@ -26,6 +40,9 @@ export class GardenWalker {
   private enabled = true;
   private yaw = 0;
   private pitch = 0;
+  private sensitivity = 1.0;
+  private velX = 0;
+  private velZ = 0;
 
   constructor(private camera: THREE.PerspectiveCamera, private canvas: HTMLCanvasElement, openNearby: () => void) {
     this.mobileControls.className = 'garden-walk-touch';
@@ -112,10 +129,16 @@ export class GardenWalker {
   private clear(): void {
     this.keys.clear();
     this.stick.set(0, 0);
+    this.velX = 0;
+    this.velZ = 0;
     this.stickPointer = null;
     this.lookPointer = null;
     const thumb = this.mobileControls.querySelector<HTMLElement>('.garden-joystick > div');
     if (thumb) thumb.style.translate = '';
+  }
+
+  public setSensitivity(value: number): void {
+    this.sensitivity = THREE.MathUtils.clamp(value, 0.4, 2.2);
   }
 
   setEnabled(enabled: boolean): void {
@@ -146,8 +169,8 @@ export class GardenWalker {
   }
 
   private turn(x: number, y: number): void {
-    this.yaw -= x * 0.004;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - y * 0.0035, -1.42, 1.42);
+    this.yaw -= x * 0.004 * this.sensitivity;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - y * 0.0035 * this.sensitivity, -1.42, 1.42);
     this.applyLook();
   }
 
@@ -166,13 +189,28 @@ export class GardenWalker {
     const side = right - left + this.stick.x;
     const ahead = forward - back - this.stick.y;
     const magnitude = Math.hypot(side, ahead);
-    if (magnitude <= 0.035) return;
-    const speed = (this.keys.has('ShiftLeft') ? 4.3 : 2.55) * dt / Math.max(1, magnitude);
-    const dx = (-Math.cos(this.yaw) * side + Math.sin(this.yaw) * ahead) * speed;
-    const dz = (Math.sin(this.yaw) * side + Math.cos(this.yaw) * ahead) * speed;
+    let targetVx = 0;
+    let targetVz = 0;
+    if (magnitude > 0.035) {
+      const speed = (this.keys.has('ShiftLeft') ? 4.3 : 2.55) / Math.max(1, magnitude);
+      targetVx = (-Math.cos(this.yaw) * side + Math.sin(this.yaw) * ahead) * speed;
+      targetVz = (Math.sin(this.yaw) * side + Math.cos(this.yaw) * ahead) * speed;
+    }
+    const dampRate = magnitude > 0.035 ? 18 : 34;
+    this.velX = THREE.MathUtils.damp(this.velX, targetVx, dampRate, dt);
+    this.velZ = THREE.MathUtils.damp(this.velZ, targetVz, dampRate, dt);
+    if (Math.hypot(this.velX, this.velZ) < 0.005 && magnitude <= 0.035) {
+      this.velX = 0;
+      this.velZ = 0;
+      return;
+    }
+    const dx = this.velX * dt;
+    const dz = this.velZ * dt;
     const p = this.camera.position;
     if (walkable(p.x + dx, p.z)) p.x += dx;
+    else this.velX = 0;
     if (walkable(p.x, p.z + dz)) p.z += dz;
+    else this.velZ = 0;
     p.y = THREE.MathUtils.damp(p.y, getTerrainHeight(p.x, p.z) + EYE_HEIGHT, 14, dt);
     this.applyLook();
   }

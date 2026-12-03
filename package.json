@@ -6,9 +6,12 @@
   "description": "Jardim Botânico 3D Realista integrando todos os componentes analisados",
   "scripts": {
     "dev": "vite --port 5175",
+    "prebuild": "node tools/build-estufa.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview --port 4175",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "qa": "python tools/verify-garden.py",
+    "qa:nav": "python tools/verify-garden.py --navigation-only"
   },
   "dependencies": {
     "three": "^0.173.0"

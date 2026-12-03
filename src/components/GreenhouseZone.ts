@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getTerrainHeight, mulberry32 } from '../utils/noise';
-import { createLeafVeinTexture, createSoilTexture, createStoneTexture, surfaceMaps } from '../utils/proceduralTextures';
+import { createLeafVeinTexture, createSoilTexture, surfaceMaps } from '../utils/proceduralTextures';
+import { getNaturalStoneMaterial, getOxidizedIronMaterial, getConservatoryGlassMaterial } from '../materials/NaturalMaterials';
 import type { UpdatableComponent } from '../types/garden';
 import { createSwayBatch, type SwayBatch, type SwayPart } from '../engine/swayBatch';
 
@@ -74,13 +75,7 @@ export class GreenhouseZone implements UpdatableComponent {
   }
 
   private buildStoneFoundation(): void {
-    const stoneTex = createStoneTexture(256, '#878379', 601);
-    const mat = new THREE.MeshStandardMaterial({
-      map: stoneTex.map,
-      bumpMap: stoneTex.bumpMap,
-      bumpScale: 0.02,
-      roughness: 0.88,
-    });
+    const mat = getNaturalStoneMaterial(0x878379, 601);
     const slab = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 3.8), mat);
     slab.position.y = 0.06;
     slab.receiveShadow = true;
@@ -89,23 +84,8 @@ export class GreenhouseZone implements UpdatableComponent {
   }
 
   private buildIronAndGlassStructure(): void {
-    const ironMat = new THREE.MeshStandardMaterial({
-      color: 0x252d28,
-      roughness: 0.45,
-      metalness: 0.72,
-    });
-
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xdff0ea,
-      transparent: true,
-      opacity: 0.24,
-      roughness: 0.14,
-      metalness: 0.0,
-      reflectivity: 0.9,
-      clearcoat: 1.0,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
+    const ironMat = getOxidizedIronMaterial(0x252d28);
+    const glassMat = getConservatoryGlassMaterial();
 
     const W = 4.6;
     const D = 3.2;
@@ -143,6 +123,11 @@ export class GreenhouseZone implements UpdatableComponent {
       br.position.set(0, y, -D / 2);
       this.group.add(br);
     }
+
+    // Warm interior conservatory pendant light
+    const pendant = new THREE.PointLight(0xffcf87, 0.85, 6.5, 1.8);
+    pendant.position.set(0, 0.14 + ridgeH - 0.35, -0.2);
+    this.group.add(pendant);
 
     // Ridge beam
     const ridge = new THREE.Mesh(new THREE.BoxGeometry(W + 0.1, 0.07, 0.07), ironMat);

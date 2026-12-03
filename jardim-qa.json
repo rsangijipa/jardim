@@ -1,130 +1,131 @@
 {
   "browser": "158.0.8127.89",
+  "graphics": "chrome-default",
   "studies": [
     {
       "id": "lago",
-      "ready_ms": 4046,
-      "elapsed_ms": 4117,
+      "ready_ms": 3041,
+      "elapsed_ms": 3091,
       "errors": []
     },
     {
       "id": "estufa",
-      "ready_ms": 5300,
-      "elapsed_ms": 5333,
+      "ready_ms": 6593,
+      "elapsed_ms": 6661,
       "errors": []
     },
     {
       "id": "ipe-rosa",
-      "ready_ms": 1955,
-      "elapsed_ms": 2017,
+      "ready_ms": 3122,
+      "elapsed_ms": 3622,
       "errors": []
     },
     {
       "id": "tronco-musgo",
-      "ready_ms": 7993,
-      "elapsed_ms": 9147,
+      "ready_ms": 7487,
+      "elapsed_ms": 7497,
       "errors": []
     },
     {
       "id": "cartografia-casca",
-      "ready_ms": 3358,
-      "elapsed_ms": 3368,
+      "ready_ms": 7206,
+      "elapsed_ms": 7217,
       "errors": []
     },
     {
       "id": "galho-seco",
-      "ready_ms": 5880,
-      "elapsed_ms": 5890,
+      "ready_ms": 5298,
+      "elapsed_ms": 5307,
       "errors": []
     },
     {
       "id": "pinha",
-      "ready_ms": 3674,
-      "elapsed_ms": 3691,
+      "ready_ms": 5526,
+      "elapsed_ms": 5544,
       "errors": []
     },
     {
       "id": "bougainvillea",
-      "ready_ms": 5735,
-      "elapsed_ms": 5744,
+      "ready_ms": 2146,
+      "elapsed_ms": 2155,
       "errors": []
     },
     {
       "id": "hibiscus",
-      "ready_ms": 2415,
-      "elapsed_ms": 2422,
+      "ready_ms": 3582,
+      "elapsed_ms": 3589,
       "errors": []
     },
     {
       "id": "ixora",
-      "ready_ms": 1072,
-      "elapsed_ms": 1087,
+      "ready_ms": 1052,
+      "elapsed_ms": 1134,
       "errors": []
     },
     {
       "id": "folhagem-reticulada",
-      "ready_ms": 5619,
-      "elapsed_ms": 5645,
+      "ready_ms": 3636,
+      "elapsed_ms": 3654,
       "errors": []
     },
     {
       "id": "coleus",
-      "ready_ms": 2712,
-      "elapsed_ms": 2732,
+      "ready_ms": 3981,
+      "elapsed_ms": 4012,
       "errors": []
     },
     {
       "id": "suculenta",
-      "ready_ms": 1440,
-      "elapsed_ms": 1451,
+      "ready_ms": 1574,
+      "elapsed_ms": 1582,
       "errors": []
     },
     {
       "id": "materiais-naturais",
-      "ready_ms": 3422,
-      "elapsed_ms": 4239,
+      "ready_ms": 3405,
+      "elapsed_ms": 3440,
       "errors": []
     },
     {
       "id": "orquidea",
-      "ready_ms": 6121,
-      "elapsed_ms": 6129,
+      "ready_ms": 6954,
+      "elapsed_ms": 6961,
       "errors": []
     },
     {
       "id": "cosmos",
-      "ready_ms": 2230,
-      "elapsed_ms": 2243,
+      "ready_ms": 2093,
+      "elapsed_ms": 2140,
       "errors": []
     },
     {
       "id": "flor-rosa",
-      "ready_ms": 1968,
-      "elapsed_ms": 5466,
+      "ready_ms": 3212,
+      "elapsed_ms": 3220,
       "errors": []
     },
     {
       "id": "folha-contraluz",
-      "ready_ms": 1687,
-      "elapsed_ms": 1695,
+      "ready_ms": 927,
+      "elapsed_ms": 936,
       "errors": []
     },
     {
       "id": "folha-atlas",
-      "ready_ms": 1919,
-      "elapsed_ms": 1960,
+      "ready_ms": 2691,
+      "elapsed_ms": 2903,
       "errors": []
     },
     {
       "id": "cogumelo",
-      "ready_ms": 3348,
-      "elapsed_ms": 3359,
+      "ready_ms": 6266,
+      "elapsed_ms": 6281,
       "errors": []
     },
     {
       "id": "orvalho",
-      "ready_ms": 8625,
-      "elapsed_ms": 8658,
+      "ready_ms": 4928,
+      "elapsed_ms": 4936,
       "errors": []
     }
   ]

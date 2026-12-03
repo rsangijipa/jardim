@@ -1,14 +1,22 @@
 {
   "browser": "158.0.8127.89",
+  "graphics": "chrome-default",
   "studies": [],
   "preloadNavigation": {
     "id": "suculenta",
     "warm": true,
-    "readyMs": 3158,
-    "openMs": 10197
+    "readyMs": 2823,
+    "openMs": 2589
   },
   "mobile": {
     "viewport": "390x844",
     "touchJoystick": true
+  },
+  "stationaryGarden": {
+    "durationMs": 5006,
+    "fps": 14.6,
+    "medianMs": 58.4,
+    "p95Ms": 299.8,
+    "viewport": "1366x768"
   }
 }

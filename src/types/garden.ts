@@ -6,6 +6,21 @@ export type GardenZone =
   | 'Arbustos & Flores'
   | 'Estudos Macro & Fungos';
 
+export type TimeOfDay =
+  | 'amanhecer'
+  | 'manha'
+  | 'meio-dia'
+  | 'tarde'
+  | 'dourada'
+  | 'crepusculo'
+  | 'noite';
+
+export type WeatherState = 'limpo' | 'nublado' | 'chuva' | 'pos-chuva';
+
+export type QualityProfile = 'economico' | 'equilibrado' | 'alto' | 'cinematografico';
+
+export type NavigationMode = 'primeira-pessoa' | 'panoramica' | 'observacao' | 'passeio';
+
 export interface GardenComponentMeta {
   id: string;
   name: string;

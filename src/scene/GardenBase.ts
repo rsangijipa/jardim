@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
 import { fbm2D, getTerrainHeight, mulberry32, POND_CENTER_X, POND_CENTER_Z, pondShoreRadius, smoothstep } from '../utils/noise';
 import { createSoilTexture, createStoneTexture, makeCanvas } from '../utils/proceduralTextures';
+import { getAgedWoodMaterial, getMossMaterial, getNaturalStoneMaterial, getWaxyFoliageMaterial, setNaturalWetness } from '../materials/NaturalMaterials';
+import { mergeStaticMeshes } from '../engine/mergeStaticMeshes';
+import type { TimeOfDay, WeatherState } from '../types/garden';
 
-export type TimeOfDay = 'manha' | 'meio-dia' | 'dourada' | 'crepusculo';
+export type { TimeOfDay, WeatherState };
 
 interface SkyPreset {
   sunElevation: number;
@@ -22,6 +25,21 @@ interface SkyPreset {
 }
 
 const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
+  amanhecer: {
+    sunElevation: 9,
+    sunAzimuth: 74,
+    topColor: 0x263f66,
+    midColor: 0x8ea7c4,
+    botColor: 0xf1cbb0,
+    sunColor: 0xffc899,
+    sunIntensity: 1.55,
+    hemiSky: 0xb7c6de,
+    hemiGround: 0x414a32,
+    hemiIntensity: 0.82,
+    fogColor: 0xdccac0,
+    fogDensity: 0.0115,
+    exposure: 1.04,
+  },
   manha: {
     sunElevation: 26,
     sunAzimuth: 54,
@@ -52,6 +70,21 @@ const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
     fogDensity: 0.0075,
     exposure: 1.04,
   },
+  tarde: {
+    sunElevation: 34,
+    sunAzimuth: -38,
+    topColor: 0x2e649c,
+    midColor: 0x8eb8d6,
+    botColor: 0xeadcc2,
+    sunColor: 0xffe8c2,
+    sunIntensity: 2.35,
+    hemiSky: 0xc8ddf0,
+    hemiGround: 0x555d3b,
+    hemiIntensity: 0.94,
+    fogColor: 0xddd9ce,
+    fogDensity: 0.009,
+    exposure: 1.06,
+  },
   dourada: {
     sunElevation: 14,
     sunAzimuth: -62,
@@ -81,6 +114,21 @@ const SKY_PRESETS: Record<TimeOfDay, SkyPreset> = {
     fogColor: 0x7a6573,
     fogDensity: 0.0125,
     exposure: 1.08,
+  },
+  noite: {
+    sunElevation: 28,
+    sunAzimuth: -120,
+    topColor: 0x070d1b,
+    midColor: 0x13223a,
+    botColor: 0x23364a,
+    sunColor: 0x8aa8d6,
+    sunIntensity: 0.55,
+    hemiSky: 0x354b70,
+    hemiGround: 0x151e16,
+    hemiIntensity: 0.48,
+    fogColor: 0x182534,
+    fogDensity: 0.014,
+    exposure: 0.96,
   },
 };
 
@@ -261,6 +309,8 @@ export class GardenBase {
     this.buildGroundcover();
     this.buildPerimeterHedge();
     this.buildGardenBenchAndLanterns();
+    this.buildEntrancePortal();
+    this.buildTropicalPalmsAndFerns();
 
     this.bindShadows(this.group);
     this.setTimeOfDay('manha');
@@ -792,41 +842,191 @@ export class GardenBase {
     }
   }
 
-  public setTimeOfDay(presetKey: TimeOfDay): void {
+  private buildEntrancePortal(): void {
+    const ex = 0.0;
+    const ez = 14.3;
+    const ey = getTerrainHeight(ex, ez);
+    const portal = new THREE.Group();
+    portal.position.set(ex, ey, ez);
+
+    const woodMat = getAgedWoodMaterial(0x5a422e, 412);
+    const stoneMat = getNaturalStoneMaterial(0x7c786e, 611);
+    const mossMat = getMossMaterial(0x42662c);
+
+    for (const side of [-1, 1]) {
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.56), stoneMat);
+      plinth.position.set(side * 1.45, 0.18, 0);
+      plinth.castShadow = true;
+      plinth.receiveShadow = true;
+
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.35, 0.16), woodMat);
+      post.position.set(side * 1.45, 1.38, 0);
+      post.castShadow = true;
+      post.receiveShadow = true;
+
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.1), woodMat);
+      brace.position.set(side * 1.22, 2.28, 0);
+      brace.rotation.z = side * 0.72;
+      brace.castShadow = true;
+
+      const mossCap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 5), mossMat);
+      mossCap.scale.set(1.3, 0.35, 1.1);
+      mossCap.position.set(side * 1.45, 0.4, 0.18);
+      portal.add(plinth, post, brace, mossCap);
+    }
+
+    // Timber crossbeam & subtle eaves
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.18, 0.22), woodMat);
+    beam.position.set(0, 2.58, 0);
+    beam.castShadow = true;
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(3.65, 0.08, 0.46), woodMat);
+    ridge.position.set(0, 2.71, 0);
+    ridge.castShadow = true;
+    portal.add(beam, ridge);
+
+    // Botanical plaque on the right stone pillar
+    const [canvas, ctx] = makeCanvas(256, 128);
+    ctx.fillStyle = '#243025';
+    ctx.fillRect(0, 0, 256, 128);
+    ctx.strokeStyle = '#9db386';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 240, 112);
+    ctx.fillStyle = '#edf3e6';
+    ctx.font = '600 22px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('JARDIM BOTÂNICO', 128, 56);
+    ctx.fillStyle = '#b9cf9e';
+    ctx.font = 'italic 16px Georgia, serif';
+    ctx.fillText('21 Estudos Naturais', 128, 88);
+    const plaqueTex = new THREE.CanvasTexture(canvas);
+    plaqueTex.colorSpace = THREE.SRGBColorSpace;
+    const plaque = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.23, 0.03),
+      new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.65 })
+    );
+    plaque.position.set(1.45, 1.15, -0.1);
+    plaque.rotation.y = Math.PI;
+    portal.add(plaque);
+
+    this.group.add(portal);
+  }
+
+  private buildTropicalPalmsAndFerns(): void {
+    const rng = mulberry32(8842);
+    const trunkMat = getAgedWoodMaterial(0x6b5a46, 519);
+    const frondMat = getWaxyFoliageMaterial(0x3a6a2e, true);
+
+    // 5 tropical palms framing the conservatory, pond, and entrance
+    const palmSpots: [number, number, number, number][] = [
+      [11.4, -3.2, 5.4, 0.14],
+      [9.6, -9.8, 4.7, -0.11],
+      [-5.2, 12.2, 4.4, 0.12],
+      [5.8, 11.4, 4.8, -0.14],
+      [-10.8, 4.6, 5.1, 0.1],
+    ];
+    for (const [px, pz, height, lean] of palmSpots) {
+      const py = getTerrainHeight(px, pz);
+      const palm = new THREE.Group();
+      palm.position.set(px, py, pz);
+      palm.rotation.y = rng() * Math.PI * 2;
+
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(lean * height * 0.4, height * 0.45, 0),
+        new THREE.Vector3(lean * height, height, lean * 0.3),
+      ]);
+      const trunkGeo = new THREE.TubeGeometry(curve, 10, 0.13, 7, false);
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      palm.add(trunk);
+
+      const crownPos = curve.getPoint(1);
+      for (let f = 0; f < 11; f++) {
+        const ang = (f / 11) * Math.PI * 2 + rng() * 0.25;
+        const frondGroup = new THREE.Group();
+        frondGroup.position.copy(crownPos);
+        frondGroup.rotation.y = ang;
+        frondGroup.rotation.x = 0.35 + (f % 3) * 0.18;
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.15, 4), frondMat);
+        blade.scale.set(1.0, 1.0, 0.16);
+        blade.rotation.x = Math.PI * 0.56;
+        blade.position.set(0, -0.15, 1.05);
+        blade.castShadow = true;
+        frondGroup.add(blade);
+        palm.add(frondGroup);
+      }
+      mergeStaticMeshes(palm);
+      this.group.add(palm);
+    }
+
+    // Instanced woodland dry leaves & understory ferns
+    const leafMat = getWaxyFoliageMaterial(0x7c5a34, true);
+    const dryLeafGeo = new THREE.PlaneGeometry(0.14, 0.08);
+    dryLeafGeo.rotateX(-Math.PI / 2);
+    const dryLeaves = new THREE.InstancedMesh(dryLeafGeo, leafMat, 220);
+    const dummy = new THREE.Object3D();
+    const leafColor = new THREE.Color();
+    let count = 0;
+    for (let i = 0; i < 220; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 1.0 + rng() * 6.5;
+      const lx = -7.2 + Math.cos(a) * r;
+      const lz = -6.8 + Math.sin(a) * r;
+      const ly = getTerrainHeight(lx, lz) + 0.015;
+      dummy.position.set(lx, ly, lz);
+      dummy.rotation.set((rng() - 0.5) * 0.15, rng() * Math.PI * 2, (rng() - 0.5) * 0.15);
+      dummy.scale.setScalar(0.7 + rng() * 0.9);
+      dummy.updateMatrix();
+      dryLeaves.setMatrixAt(count, dummy.matrix);
+      leafColor.setHSL(0.08 + rng() * 0.06, 0.35 + rng() * 0.2, 0.24 + rng() * 0.14, THREE.SRGBColorSpace);
+      dryLeaves.setColorAt(count++, leafColor);
+    }
+    dryLeaves.count = count;
+    dryLeaves.receiveShadow = true;
+    this.group.add(dryLeaves);
+  }
+
+  public setTimeOfDay(presetKey: TimeOfDay, weather: WeatherState = 'limpo'): void {
     const p = SKY_PRESETS[presetKey];
     const phi = THREE.MathUtils.degToRad(90 - p.sunElevation);
     const theta = THREE.MathUtils.degToRad(p.sunAzimuth);
 
+    const overcast = weather === 'nublado' ? 0.55 : weather === 'chuva' ? 0.72 : weather === 'pos-chuva' ? 0.25 : 0;
+    const sunFactor = 1 - overcast * 0.65;
+    const fogBoost = weather === 'chuva' ? 1.55 : weather === 'nublado' ? 1.25 : weather === 'pos-chuva' ? 1.15 : 1.0;
+
     this.sunDir.setFromSphericalCoords(1, phi, theta).normalize();
     this.sunLight.position.copy(this.sunDir).multiplyScalar(32);
-    this.sunLight.color.setHex(p.sunColor);
-    this.sunLight.intensity = p.sunIntensity;
+    this.sunLight.color.setHex(p.sunColor).lerp(new THREE.Color(0xb8c4cc), overcast * 0.5);
+    this.sunLight.intensity = p.sunIntensity * sunFactor;
     if (this.cascades) {
       this.cascades.lightDirection.copy(this.shadowDirection.copy(this.sunDir).negate());
       for (const light of this.cascades.lights) {
-        light.color.setHex(p.sunColor);
-        light.intensity = p.sunIntensity;
+        light.color.copy(this.sunLight.color);
+        light.intensity = this.sunLight.intensity;
       }
     }
 
-    this.hemiLight.color.setHex(p.hemiSky);
+    this.hemiLight.color.setHex(p.hemiSky).lerp(new THREE.Color(0x9aa8b2), overcast * 0.45);
     this.hemiLight.groundColor.setHex(p.hemiGround);
-    this.hemiLight.intensity = p.hemiIntensity;
+    this.hemiLight.intensity = p.hemiIntensity * (1 - overcast * 0.18);
 
-    this.fog.color.setHex(p.fogColor);
-    this.fog.density = p.fogDensity;
+    this.fog.color.setHex(p.fogColor).lerp(new THREE.Color(0x8e9ca3), overcast * 0.5);
+    this.fog.density = p.fogDensity * fogBoost;
 
-    this.skyUniforms.uTopColor.value.setHex(p.topColor);
-    this.skyUniforms.uMidColor.value.setHex(p.midColor);
-    this.skyUniforms.uBotColor.value.setHex(p.botColor);
-    this.skyUniforms.uSunColor.value.setHex(p.sunColor);
+    this.skyUniforms.uTopColor.value.setHex(p.topColor).lerp(new THREE.Color(0x63717d), overcast * 0.65);
+    this.skyUniforms.uMidColor.value.setHex(p.midColor).lerp(new THREE.Color(0x87949e), overcast * 0.65);
+    this.skyUniforms.uBotColor.value.setHex(p.botColor).lerp(new THREE.Color(0xa1adb5), overcast * 0.6);
+    this.skyUniforms.uSunColor.value.copy(this.sunLight.color);
     this.skyUniforms.uSunDir.value.copy(this.sunDir);
 
-    this.renderer.toneMappingExposure = p.exposure;
+    this.renderer.toneMappingExposure = p.exposure * (1 - overcast * 0.08);
+    setNaturalWetness(weather === 'chuva' ? 0.95 : weather === 'pos-chuva' ? 0.65 : 0);
 
-    const isEvening = presetKey === 'dourada' || presetKey === 'crepusculo';
-    const lIntensity = presetKey === 'crepusculo' ? 1.8 : presetKey === 'dourada' ? 0.95 : 0.2;
-    const eIntensity = isEvening ? 1.5 : 0.35;
+    const isEvening = presetKey === 'dourada' || presetKey === 'crepusculo' || presetKey === 'noite' || presetKey === 'amanhecer';
+    const lIntensity = presetKey === 'noite' ? 2.6 : presetKey === 'crepusculo' ? 1.85 : presetKey === 'dourada' || presetKey === 'amanhecer' ? 0.95 : 0.2;
+    const eIntensity = presetKey === 'noite' ? 2.1 : isEvening ? 1.5 : 0.35;
     for (const l of this.lanternLights) l.intensity = lIntensity;
     for (const m of this.lanternMats) m.emissiveIntensity = eIntensity;
 

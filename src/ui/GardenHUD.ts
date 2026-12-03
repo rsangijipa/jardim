@@ -1,13 +1,18 @@
 import * as THREE from 'three';
-import type { GardenComponentMeta } from '../types/garden';
-import type { TimeOfDay } from '../scene/GardenBase';
+import { GardenMap } from './GardenMap';
+import type { GardenComponentMeta, QualityProfile, TimeOfDay, WeatherState } from '../types/garden';
 
 export interface HUDCallbacks {
   onSelectComponent: (meta: GardenComponentMeta) => void;
   onEnterComponent: (meta: GardenComponentMeta) => void;
   onResetOverview: () => void;
   onTimeChange: (preset: TimeOfDay) => void;
+  onWeatherChange: (weather: WeatherState) => void;
   onWindChange: (wind: number) => void;
+  onQualityChange: (profile: QualityProfile | 'auto') => void;
+  onAudioToggle: (enabled: boolean) => void;
+  onAudioVolume: (volume: number) => void;
+  onToggleGuidedTour: () => boolean;
 }
 
 export class GardenHUD {
@@ -18,10 +23,16 @@ export class GardenHUD {
   private gpuStatsEl: HTMLSpanElement;
   private catalogDrawer: HTMLDivElement;
   private catalogBtn: HTMLButtonElement;
+  private envDrawer: HTMLDivElement;
+  private envBtn: HTMLButtonElement;
+  private mapBtn: HTMLButtonElement;
+  private tourBtn!: HTMLButtonElement;
+  public readonly map: GardenMap;
   private readonly pinPosition = new THREE.Vector3();
   private showLabels = true;
   private zenMode = false;
   private catalogOpen = false;
+  private envOpen = false;
 
   constructor(
     container: HTMLElement,
@@ -38,64 +49,19 @@ export class GardenHUD {
     brand.className = 'hud-brand';
     brand.innerHTML = `
       <h1>Jardim Botânico 3D</h1>
-      <span id="gpu-telemetry">${components.length} módulos LOD · GPU streaming</span>
+      <span id="gpu-telemetry">${components.length} estudos · streaming LOD</span>
     `;
     this.gpuStatsEl = brand.querySelector('#gpu-telemetry') as HTMLSpanElement;
 
     const controls = document.createElement('div');
     controls.className = 'hud-controls';
 
-    const times: { key: TimeOfDay; label: string }[] = [
-      { key: 'manha', label: 'Manhã' },
-      { key: 'meio-dia', label: 'Meio-dia' },
-      { key: 'dourada', label: 'Dourada' },
-      { key: 'crepusculo', label: 'Crepúsculo' },
-    ];
-    const timeBtns: HTMLButtonElement[] = [];
-    for (const t of times) {
-      const btn = document.createElement('button');
-      btn.className = `hud-btn${t.key === 'manha' ? ' active' : ''}`;
-      btn.textContent = t.label;
-      btn.onclick = () => {
-        timeBtns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        callbacks.onTimeChange(t.key);
-      };
-      timeBtns.push(btn);
-      controls.appendChild(btn);
-    }
-
-    const windWrap = document.createElement('label');
-    windWrap.className = 'hud-slider-wrap';
-    windWrap.innerHTML = `<span>Brisa</span>`;
-    const windSlider = document.createElement('input');
-    windSlider.type = 'range';
-    windSlider.min = '0';
-    windSlider.max = '2.2';
-    windSlider.step = '0.05';
-    windSlider.value = '1.0';
-    windSlider.oninput = () => callbacks.onWindChange(parseFloat(windSlider.value));
-    windWrap.appendChild(windSlider);
-    controls.appendChild(windWrap);
-
-    const labelsBtn = document.createElement('button');
-    labelsBtn.className = 'hud-btn active';
-    labelsBtn.textContent = 'Rótulos';
-    labelsBtn.onclick = () => {
-      this.showLabels = !this.showLabels;
-      labelsBtn.classList.toggle('active', this.showLabels);
-      this.pinLayer.style.display = this.showLabels ? 'block' : 'none';
-    };
-    controls.appendChild(labelsBtn);
-
-    const overviewBtn = document.createElement('button');
-    overviewBtn.className = 'hud-btn';
-    overviewBtn.textContent = 'Visão Geral';
-    overviewBtn.onclick = () => {
-      this.clearSelection();
-      callbacks.onResetOverview();
-    };
-    controls.appendChild(overviewBtn);
+    const mapBtn = document.createElement('button');
+    mapBtn.className = 'hud-btn';
+    mapBtn.type = 'button';
+    mapBtn.textContent = 'Mapa (M)';
+    this.mapBtn = mapBtn;
+    controls.appendChild(mapBtn);
 
     const catalogBtn = document.createElement('button');
     catalogBtn.className = 'hud-btn';
@@ -109,8 +75,42 @@ export class GardenHUD {
     this.catalogBtn = catalogBtn;
     controls.appendChild(catalogBtn);
 
+    const envBtn = document.createElement('button');
+    envBtn.className = 'hud-btn';
+    envBtn.type = 'button';
+    envBtn.textContent = 'Ambiente';
+    envBtn.setAttribute('aria-expanded', 'false');
+    envBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.toggleEnv();
+    };
+    this.envBtn = envBtn;
+    controls.appendChild(envBtn);
+
+    const labelsBtn = document.createElement('button');
+    labelsBtn.className = 'hud-btn active';
+    labelsBtn.type = 'button';
+    labelsBtn.textContent = 'Rótulos';
+    labelsBtn.onclick = () => {
+      this.showLabels = !this.showLabels;
+      labelsBtn.classList.toggle('active', this.showLabels);
+      this.pinLayer.style.display = this.showLabels ? 'block' : 'none';
+    };
+    controls.appendChild(labelsBtn);
+
+    const overviewBtn = document.createElement('button');
+    overviewBtn.className = 'hud-btn';
+    overviewBtn.type = 'button';
+    overviewBtn.textContent = 'Visão Geral';
+    overviewBtn.onclick = () => {
+      this.clearSelection();
+      callbacks.onResetOverview();
+    };
+    controls.appendChild(overviewBtn);
+
     const zenBtn = document.createElement('button');
     zenBtn.className = 'hud-btn';
+    zenBtn.type = 'button';
     zenBtn.textContent = 'Zen (H)';
     zenBtn.onclick = () => this.toggleZen();
     controls.appendChild(zenBtn);
@@ -121,6 +121,7 @@ export class GardenHUD {
     // Zen restore button
     const restoreBtn = document.createElement('button');
     restoreBtn.className = 'hud-btn zen-restore-btn';
+    restoreBtn.type = 'button';
     restoreBtn.textContent = 'Mostrar Interface (H)';
     restoreBtn.onclick = () => this.toggleZen();
     this.root.appendChild(restoreBtn);
@@ -131,14 +132,15 @@ export class GardenHUD {
     this.showOverviewCard();
     this.root.appendChild(this.detailCard);
 
-    // 3D pin layer — clicking any element's name loads it automatically
+    // Contextual 3D pin layer (max 5 nearby pins shown)
     this.pinLayer = document.createElement('div');
     this.pinLayer.className = 'pin-layer';
     for (const comp of components) {
       const pin = document.createElement('button');
       pin.className = 'pin-label';
+      pin.type = 'button';
       pin.textContent = comp.name;
-      pin.title = 'Aproximar e abrir o estudo';
+      pin.title = `${comp.species} · Aproximar e abrir estudo`;
       pin.onclick = () => {
         this.select(comp, false);
         this.callbacks.onEnterComponent(comp);
@@ -148,10 +150,45 @@ export class GardenHUD {
     }
     this.root.appendChild(this.pinLayer);
 
+    // Botanical Map Modal
+    this.map = new GardenMap(components, (comp) => {
+      this.mapBtn.classList.remove('active');
+      this.select(comp, true);
+    });
+    this.root.appendChild(this.map.element);
+    mapBtn.onclick = () => this.toggleMap();
+
     // Quick-jump catalog drawer grouped by zone
-    this.catalogDrawer = document.createElement('div');
-    this.catalogDrawer.className = 'hud-catalog-drawer';
-    this.catalogDrawer.hidden = true;
+    this.catalogDrawer = this.buildCatalogDrawer(components);
+    this.root.appendChild(this.catalogDrawer);
+
+    // Environment & Settings drawer
+    this.envDrawer = this.buildEnvDrawer();
+    this.root.appendChild(this.envDrawer);
+
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (this.catalogOpen && !this.catalogDrawer.contains(target) && target !== this.catalogBtn) {
+        this.toggleCatalog(false);
+      }
+      if (this.envOpen && !this.envDrawer.contains(target) && target !== this.envBtn) {
+        this.toggleEnv(false);
+      }
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (this.catalogOpen) this.toggleCatalog(false);
+        if (this.envOpen) this.toggleEnv(false);
+        if (this.map.isOpen()) this.toggleMap(false);
+      }
+    });
+  }
+
+  private buildCatalogDrawer(components: GardenComponentMeta[]): HTMLDivElement {
+    const drawer = document.createElement('div');
+    drawer.className = 'hud-catalog-drawer';
+    drawer.hidden = true;
     const zones = new Map<string, GardenComponentMeta[]>();
     for (const comp of components) {
       const list = zones.get(comp.zone) ?? [];
@@ -180,20 +217,168 @@ export class GardenHUD {
         };
         section.appendChild(itemBtn);
       }
-      this.catalogDrawer.appendChild(section);
+      drawer.appendChild(section);
     }
-    this.root.appendChild(this.catalogDrawer);
+    return drawer;
+  }
 
-    document.addEventListener('pointerdown', (e) => {
-      if (!this.catalogOpen) return;
-      const target = e.target as Node | null;
-      if (target && !this.catalogDrawer.contains(target) && target !== this.catalogBtn) {
-        this.toggleCatalog(false);
-      }
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.catalogOpen) this.toggleCatalog(false);
-    });
+  private buildEnvDrawer(): HTMLDivElement {
+    const drawer = document.createElement('div');
+    drawer.className = 'hud-env-drawer';
+    drawer.hidden = true;
+
+    const makeSection = (label: string) => {
+      const sec = document.createElement('div');
+      sec.className = 'hud-env-section';
+      const h = document.createElement('div');
+      h.className = 'hud-catalog-zone-title';
+      h.textContent = label;
+      const row = document.createElement('div');
+      row.className = 'hud-env-pills';
+      sec.append(h, row);
+      drawer.appendChild(sec);
+      return row;
+    };
+
+    // Time of Day
+    const timeRow = makeSection('Horário do Dia');
+    const times: { key: TimeOfDay; label: string }[] = [
+      { key: 'amanhecer', label: 'Amanhecer' },
+      { key: 'manha', label: 'Manhã' },
+      { key: 'meio-dia', label: 'Meio-dia' },
+      { key: 'tarde', label: 'Tarde' },
+      { key: 'dourada', label: 'Dourada' },
+      { key: 'crepusculo', label: 'Crepúsculo' },
+      { key: 'noite', label: 'Noite' },
+    ];
+    const timeBtns: HTMLButtonElement[] = [];
+    for (const t of times) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `hud-btn${t.key === 'manha' ? ' active' : ''}`;
+      btn.textContent = t.label;
+      btn.onclick = () => {
+        timeBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.callbacks.onTimeChange(t.key);
+      };
+      timeBtns.push(btn);
+      timeRow.appendChild(btn);
+    }
+
+    // Weather
+    const weatherRow = makeSection('Clima');
+    const weathers: { key: WeatherState; label: string }[] = [
+      { key: 'limpo', label: 'Limpo' },
+      { key: 'nublado', label: 'Nublado' },
+      { key: 'chuva', label: 'Chuva leve' },
+      { key: 'pos-chuva', label: 'Pós-chuva' },
+    ];
+    const weatherBtns: HTMLButtonElement[] = [];
+    for (const w of weathers) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `hud-btn${w.key === 'limpo' ? ' active' : ''}`;
+      btn.textContent = w.label;
+      btn.onclick = () => {
+        weatherBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.callbacks.onWeatherChange(w.key);
+      };
+      weatherBtns.push(btn);
+      weatherRow.appendChild(btn);
+    }
+
+    // Wind & Audio
+    const sensRow = makeSection('Brisa & Som Ambiente');
+    const windWrap = document.createElement('label');
+    windWrap.className = 'hud-slider-wrap';
+    windWrap.innerHTML = `<span>Brisa</span>`;
+    const windSlider = document.createElement('input');
+    windSlider.type = 'range';
+    windSlider.min = '0';
+    windSlider.max = '2.2';
+    windSlider.step = '0.05';
+    windSlider.value = '1.0';
+    windSlider.oninput = () => this.callbacks.onWindChange(parseFloat(windSlider.value));
+    windWrap.appendChild(windSlider);
+
+    const audioBtn = document.createElement('button');
+    audioBtn.type = 'button';
+    audioBtn.className = 'hud-btn';
+    audioBtn.textContent = 'Som: Desligado';
+    let audioOn = false;
+    audioBtn.onclick = () => {
+      audioOn = !audioOn;
+      audioBtn.classList.toggle('active', audioOn);
+      audioBtn.textContent = audioOn ? 'Som: Ligado' : 'Som: Desligado';
+      this.callbacks.onAudioToggle(audioOn);
+    };
+
+    const volSlider = document.createElement('input');
+    volSlider.type = 'range';
+    volSlider.min = '0';
+    volSlider.max = '1';
+    volSlider.step = '0.05';
+    volSlider.value = '0.45';
+    volSlider.title = 'Volume ambiente';
+    volSlider.oninput = () => this.callbacks.onAudioVolume(parseFloat(volSlider.value));
+
+    sensRow.append(windWrap, audioBtn, volSlider);
+
+    // Quality Profiles
+    const qualRow = makeSection('Perfil Gráfico');
+    const profiles: { key: QualityProfile | 'auto'; label: string }[] = [
+      { key: 'auto', label: 'Automático' },
+      { key: 'economico', label: 'Econômico' },
+      { key: 'equilibrado', label: 'Equilibrado' },
+      { key: 'alto', label: 'Alto' },
+      { key: 'cinematografico', label: 'Cinematográfico' },
+    ];
+    const qualBtns: HTMLButtonElement[] = [];
+    for (const q of profiles) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `hud-btn${q.key === 'auto' ? ' active' : ''}`;
+      btn.textContent = q.label;
+      btn.onclick = () => {
+        qualBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.callbacks.onQualityChange(q.key);
+      };
+      qualBtns.push(btn);
+      qualRow.appendChild(btn);
+    }
+
+    // Guided Tour
+    const tourRow = makeSection('Exploração');
+    const tourBtn = document.createElement('button');
+    tourBtn.type = 'button';
+    tourBtn.className = 'hud-btn';
+    tourBtn.textContent = 'Iniciar Passeio Guiado (21 pontos)';
+    tourBtn.onclick = () => {
+      const active = this.callbacks.onToggleGuidedTour();
+      tourBtn.classList.toggle('active', active);
+      tourBtn.textContent = active ? 'Pausar Passeio Guiado' : 'Iniciar Passeio Guiado (21 pontos)';
+    };
+    this.tourBtn = tourBtn;
+    tourRow.appendChild(tourBtn);
+
+    return drawer;
+  }
+
+  public syncGuidedTour(active: boolean): void {
+    this.tourBtn.classList.toggle('active', active);
+    this.tourBtn.textContent = active ? 'Pausar Passeio Guiado' : 'Iniciar Passeio Guiado (21 pontos)';
+  }
+
+  public toggleMap(force?: boolean): void {
+    const open = this.map.toggle(force);
+    this.mapBtn.classList.toggle('active', open);
+    if (open) {
+      this.toggleCatalog(false);
+      this.toggleEnv(false);
+    }
   }
 
   public toggleCatalog(force?: boolean): void {
@@ -201,12 +386,35 @@ export class GardenHUD {
     this.catalogDrawer.hidden = !this.catalogOpen;
     this.catalogBtn.classList.toggle('active', this.catalogOpen);
     this.catalogBtn.setAttribute('aria-expanded', String(this.catalogOpen));
+    if (this.catalogOpen) {
+      this.toggleEnv(false);
+      this.toggleMap(false);
+    }
+  }
+
+  public toggleEnv(force?: boolean): void {
+    this.envOpen = force ?? !this.envOpen;
+    this.envDrawer.hidden = !this.envOpen;
+    this.envBtn.classList.toggle('active', this.envOpen);
+    this.envBtn.setAttribute('aria-expanded', String(this.envOpen));
+    if (this.envOpen) {
+      this.toggleCatalog(false);
+      this.toggleMap(false);
+    }
   }
 
   public toggleZen(): void {
     this.zenMode = !this.zenMode;
-    if (this.zenMode && this.catalogOpen) this.toggleCatalog(false);
+    if (this.zenMode) {
+      this.toggleCatalog(false);
+      this.toggleEnv(false);
+      this.toggleMap(false);
+    }
     this.root.classList.toggle('zen', this.zenMode);
+  }
+
+  public markVisited(id: string): void {
+    this.map.markVisited(id);
   }
 
   public select(comp: GardenComponentMeta, focus = true): void {
@@ -240,26 +448,33 @@ export class GardenHUD {
   public updatePins(camera: THREE.PerspectiveCamera, width: number, height: number): void {
     if (!this.showLabels || this.zenMode) return;
     const v = this.pinPosition;
+    const candidates: { pin: HTMLButtonElement; x: number; y: number; dist: number }[] = [];
+
     for (const comp of this.components) {
       const pin = this.pinElements.get(comp.id)!;
+      pin.style.display = 'none';
+      const dist = camera.position.distanceTo(comp.position);
+      if (dist > 13.5) continue;
+
       v.copy(comp.position);
       v.y += comp.pinHeight ?? 1.0;
       v.project(camera);
+      if (v.z > 1 || v.z < -1) continue;
 
-      if (v.z > 1 || v.z < -1) {
-        pin.style.display = 'none';
-        continue;
-      }
       const x = (v.x * 0.5 + 0.5) * width;
       const y = (-v.y * 0.5 + 0.5) * height;
       const overDetailCard = x > width - 380 && y > height - 250;
-      if (x < 24 || x > width - 24 || y < 80 || y > height - 20 || overDetailCard) {
-        pin.style.display = 'none';
-        continue;
-      }
-      pin.style.display = 'block';
-      pin.style.left = `${x.toFixed(1)}px`;
-      pin.style.top = `${y.toFixed(1)}px`;
+      if (x < 24 || x > width - 24 || y < 80 || y > height - 20 || overDetailCard) continue;
+
+      candidates.push({ pin, x, y, dist });
+    }
+
+    candidates.sort((a, b) => a.dist - b.dist);
+    for (const item of candidates.slice(0, 5)) {
+      item.pin.style.display = 'block';
+      item.pin.style.left = `${item.x.toFixed(1)}px`;
+      item.pin.style.top = `${item.y.toFixed(1)}px`;
+      item.pin.style.opacity = String(THREE.MathUtils.clamp(1.25 - item.dist / 13.5, 0.35, 1));
     }
   }
 
@@ -270,6 +485,6 @@ export class GardenHUD {
     geometries: number,
     textures: number
   ): void {
-    this.gpuStatsEl.textContent = `GPU Alta Res: ${highIds.size}/${total} · Calls: ${calls} · Geo: ${geometries} · Tex: ${textures}`;
+    this.gpuStatsEl.textContent = `${highIds.size}/${total} LODs ativos · ${calls} calls · ${geometries} geos · ${textures} tex`;
   }
 }

@@ -4,15 +4,19 @@ import * as THREE from 'three';
 import { GardenFinish } from './scene/GardenFinish';
 import { StudyPreviews } from './scene/StudyPreviews';
 import { GardenWalker } from './engine/GardenWalker';
-import { GardenBase, type TimeOfDay } from './scene/GardenBase';
+import { GardenBase } from './scene/GardenBase';
 import { WaterPond } from './components/WaterPond';
 import { buildComponentCatalog } from './scene/ComponentRegistry';
 import { GardenHUD } from './ui/GardenHUD';
 import { createSoftGlowTexture } from './utils/proceduralTextures';
-import { getTerrainHeight, mulberry32, POND_CENTER_X, POND_CENTER_Z, ORIGINAL_LAKE_SCALE, pondShoreRadius } from './utils/noise';
+import { getTerrainHeight, mulberry32, POND_CENTER_X, POND_CENTER_Z, pondShoreRadius } from './utils/noise';
 import { LODStreamingManager } from './engine/LODStreamingManager';
 import { createAllLODModules } from './modules/GardenLODModules';
-import type { GardenComponentMeta } from './types/garden';
+import { StudyLifecycleManager, clampCameraAboveTerrain } from './engine/StudyLifecycleManager';
+import { WeatherSystem } from './environment/WeatherSystem';
+import { AmbientLife } from './environment/AmbientLife';
+import { GardenAudio } from './environment/GardenAudio';
+import type { GardenComponentMeta, QualityProfile, TimeOfDay, WeatherState } from './types/garden';
 
 const canvas = document.getElementById('garden-canvas') as HTMLCanvasElement;
 const hudRoot = document.getElementById('hud') as HTMLElement;
@@ -29,13 +33,24 @@ function setLoader(visible: boolean, title = 'Jardim Botânico 3D', status = '',
   loaderEl.classList.toggle('hidden', !visible);
 }
 
-setLoader(true, 'Jardim Botânico 3D', 'Inicializando terreno, céu e reflexos do lago…', 45, false);
+setLoader(true, 'Jardim Botânico 3D', 'Inicializando motor 3D…', 15, false);
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const qualityRatios = [1, 1.25, 1.75];
-const grassDensities = [0.45, 0.7, 1];
-const maxQuality = matchMedia('(pointer: coarse)').matches ? 1 : 2;
-let quality = maxQuality;
+const PROFILE_INDEX: Record<QualityProfile, number> = {
+  economico: 0,
+  equilibrado: 1,
+  alto: 2,
+  cinematografico: 3,
+};
+const QUALITY_NAMES: QualityProfile[] = ['economico', 'equilibrado', 'alto', 'cinematografico'];
+const qualityRatios = [1.0, 1.25, 1.5, 1.75];
+const grassDensities = [0.4, 0.65, 0.9, 1.0];
+const shadowResolutions = [512, 1024, 1536, 2048];
+const reflectionResolutions = [256, 384, 512, 512];
+const maxQuality = matchMedia('(pointer: coarse)').matches ? 1 : 3;
+let quality = 1;
+let qualityMode: QualityProfile | 'auto' = 'auto';
+
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityRatios[quality]));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -54,15 +69,13 @@ const OVERVIEW_TARGET = new THREE.Vector3(0.0, 1.3, -1.2);
 const WALK_START = new THREE.Vector3(1.0, 0, 12.1);
 const WALK_LOOK = new THREE.Vector3(-2.1, 1.2, 1.5);
 const walker = new GardenWalker(camera, canvas, () => {
-  if (!activePortal && nearby) enterPortal(nearby);
+  if (!lifecycle.activePortal && nearby) enterPortal(nearby);
 });
 walker.place(WALK_START, WALK_LOOK);
 
 // 1. Realistic Garden Base
-setLoader(true, 'Jardim Botânico 3D', 'Construindo terreno, céu e vegetação…', 20, false);
-const gardenBase = new GardenBase(scene, renderer, maxQuality === 2 ? camera : undefined);
-gardenBase.setGrassDensity(grassDensities[quality]);
-gardenBase.setShadowResolution([512, 1024, 2048][quality]);
+setLoader(true, 'Jardim Botânico 3D', 'Construindo terreno, céu e vegetação…', 25, false);
+const gardenBase = new GardenBase(scene, renderer, maxQuality >= 2 ? camera : undefined);
 
 // 2. Always-on Central Pond Ecosystem
 setLoader(true, 'Jardim Botânico 3D', 'Preparando lago e reflexos…', 45, false);
@@ -71,7 +84,14 @@ pond.group.userData.componentId = 'lago';
 scene.add(pond.group);
 gardenBase.bindShadows(pond.group);
 
-// 3. Distance-Based LOD & Lazy GPU Streaming Manager for all 20 botanical/structure modules
+// 3. Weather, Ambient Life & Spatial Audio
+const weatherSystem = new WeatherSystem(750);
+scene.add(weatherSystem.group);
+const ambientLife = new AmbientLife();
+scene.add(ambientLife.group);
+const gardenAudio = new GardenAudio();
+
+// 4. Distance-Based LOD & Lazy GPU Streaming Manager
 setLoader(true, 'Jardim Botânico 3D', 'Registrando 20 módulos botânicos LOD…', 70, false);
 const lodManager = new LODStreamingManager((object) => gardenBase.bindShadows(object));
 for (const mod of createAllLODModules()) {
@@ -129,7 +149,7 @@ moteMat.customProgramCacheKey = () => 'pollen-motes';
 const motes = new THREE.Points(moteGeo, moteMat);
 scene.add(motes);
 
-// Portal Overlay for 100%-faithful original HTML components
+// Portal Overlay
 const portalOverlay = document.createElement('div');
 portalOverlay.id = 'portal-overlay';
 const portalBackBtn = document.createElement('button');
@@ -145,241 +165,111 @@ loaderStatus.parentElement?.appendChild(retryPortalBtn);
 portalBackBtn.hidden = true;
 document.body.append(portalOverlay, portalBackBtn);
 
-type PortalPhase = 'approaching' | 'waiting' | 'visible' | 'failed';
-interface StudyFrame {
-  meta: GardenComponentMeta;
-  element: HTMLIFrameElement;
-  url: string;
-  ready: boolean;
-  started: number;
-  readyAt?: number;
-  expires: number;
-}
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const returnPosition = new THREE.Vector3();
-const returnTarget = new THREE.Vector3();
-let activePortal: GardenComponentMeta | null = null;
-let portalPhase: PortalPhase | null = null;
-let displayed: StudyFrame | null = null;
-let staged: StudyFrame | null = null;
-let portalTrigger: HTMLElement | null = null;
 let timeOfDay: TimeOfDay = 'manha';
+let weather: WeatherState = 'limpo';
+let windStrength = 1.0;
 let nearby: GardenComponentMeta | null = null;
-let lastHandoff = { id: '', warm: false, readyMs: 0, openMs: 0 };
-let requestedAt = 0;
-let wasWarm = false;
-let retireTimer = 0;
+let nearbySince = 0;
+let lastProximity = -Infinity;
+let firstFrameRendered = false;
+let contextLost = false;
+let lastReflection = -Infinity;
+
+function applyQualityLevel(next: number): void {
+  quality = THREE.MathUtils.clamp(next, 0, maxQuality);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityRatios[quality]));
+  gardenBase.setGrassDensity(grassDensities[quality]);
+  gardenBase.setShadowResolution(shadowResolutions[quality]);
+  pond.setReflectionResolution(reflectionResolutions[quality]);
+  weatherSystem.setDensity(grassDensities[quality]);
+  ambientLife.setDensity(grassDensities[quality]);
+  lastReflection = -Infinity;
+  lifecycle.broadcastQuality(QUALITY_NAMES[quality]);
+}
+
+// Catalog & Route
+const catalog = buildComponentCatalog();
+const previewPlates = new StudyPreviews(catalog);
+scene.add(previewPlates.root);
+const componentsById = new Map(catalog.map((meta) => [meta.id, meta]));
+const remaining = catalog.filter((meta) => meta.id !== 'lago');
+const studyRoute = [componentsById.get('lago')!];
+while (remaining.length) {
+  const current = studyRoute[studyRoute.length - 1];
+  remaining.sort((a, b) => a.position.distanceToSquared(current.position) - b.position.distanceToSquared(current.position));
+  studyRoute.push(remaining.shift()!);
+}
 
 function frameCamera(meta: GardenComponentMeta): { position: THREE.Vector3; target: THREE.Vector3 } {
   const target = meta.position.clone().add(meta.targetOffset);
   const position = meta.position.clone().add(meta.cameraOffset);
   if (innerWidth < 600 && meta.id !== 'lago') position.lerp(target, -0.18);
-  position.y = Math.max(position.y, getTerrainHeight(position.x, position.z) + 0.14);
+  clampCameraAboveTerrain(position, 0.14);
   return { position, target };
 }
 
-function studyUrl(meta: GardenComponentMeta): string {
-  const url = new URL(meta.entryUrl, location.href);
-  url.searchParams.set('gardenTime', timeOfDay);
-  url.searchParams.set('gardenWarm', '1');
-  if (meta.id === 'lago') {
-    const { position, target } = frameCamera(meta);
-    const relative = (v: THREE.Vector3) =>
-      [v.x - POND_CENTER_X, v.y, v.z - POND_CENTER_Z].map((value) => value * ORIGINAL_LAKE_SCALE);
-    url.searchParams.set('gardenView', [...relative(position), ...relative(target)].map((v) => v.toFixed(3)).join(','));
-    const ambient = { manha: 'garden', 'meio-dia': 'day', dourada: 'sunset', crepusculo: 'dawn' };
-    url.searchParams.set('gardenLight', ambient[timeOfDay]);
-  }
-  return url.href;
-}
+const lifecycle = new StudyLifecycleManager(portalOverlay, studyRoute, {
+  onPhaseChange: () => syncRenderLoop(),
+  onShowLoader: (visible, title, status, progress, isPortal) => setLoader(visible, title, status, progress, isPortal),
+  onRetryButton: (visible, handler) => {
+    retryPortalBtn.hidden = !visible;
+    if (handler) retryPortalBtn.onclick = handler;
+  },
+  onEnterRequested: (meta, switching, wasWarm) => {
+    stopGuidedTour();
+    hud.markVisited(meta.id);
+    gardenAudio.setPortalMuted(true);
+    walker.setEnabled(false);
+    canvas.inert = true;
+    hudRoot.inert = true;
+    hudRoot.style.opacity = '0';
+    interactionHint.hidden = true;
+    contactRing.visible = false;
+    if (firstFrameRendered) setLoader(false);
+    portalBackBtn.hidden = false;
+    portalBackBtn.focus();
 
-function removeFrame(slot: StudyFrame | null): void {
-  if (!slot) return;
-  clearTimeout(slot.expires);
-  slot.element.remove();
-}
-
-function stage(meta: GardenComponentMeta): StudyFrame {
-  const url = studyUrl(meta);
-  if (staged?.url === url) return staged;
-  removeFrame(staged);
-  const frame = document.createElement('iframe');
-  frame.className = 'garden-study-frame';
-  frame.title = meta.name;
-  frame.allow = 'autoplay; fullscreen';
-  frame.inert = true;
-  frame.src = url;
-  const slot: StudyFrame = { meta, element: frame, url, ready: false, started: performance.now(), expires: 0 };
-  staged = slot;
-  portalOverlay.append(frame);
-  slot.expires = window.setTimeout(() => {
-    if (staged !== slot || slot.ready) return;
-    removeFrame(slot);
-    staged = null;
-    if (activePortal?.id !== meta.id) return;
-    portalPhase = displayed ? 'visible' : 'failed';
-    if (displayed) activePortal = displayed.meta;
-    setLoader(true, meta.name, 'O estudo não respondeu. Tente abrir novamente.', 0, true);
-    retryPortalBtn.hidden = false;
-    if (displayed) {
-      retryPortalBtn.onclick = () => enterPortal(meta);
+    if (!switching) {
+      const { position, target } = frameCamera(meta);
+      lodManager.prioritize(meta.id);
+      flyTo(position, target);
+      if (wasWarm) flightDuration = Math.min(flightDuration, 0.85);
     }
-    syncRenderLoop();
-  }, 25000);
-  return slot;
-}
+  },
+  onExitRequested: (returnPos, returnTarget, trigger) => {
+    flying = false;
+    lodManager.prioritize(null);
+    nearby = null;
+    nearbySince = performance.now();
+    walker.place(returnPos, returnTarget);
+    walker.setEnabled(true);
+    gardenAudio.setPortalMuted(false);
+    setLoader(contextLost, 'Jardim Botânico 3D', 'Aguardando recuperação do vídeo…', 0);
+    portalBackBtn.hidden = true;
+    canvas.inert = false;
+    hudRoot.inert = false;
+    hudRoot.style.opacity = '';
+    if (trigger?.isConnected) trigger.focus();
+  },
+  getReturnPose: () => ({ position: camera.position, target: walker.target }),
+  getEnvironment: () => ({ timeOfDay, weather, windStrength, quality: QUALITY_NAMES[quality] }),
+  frameCamera,
+});
 
-function neighbor(meta: GardenComponentMeta, offset: -1 | 1): GardenComponentMeta {
-  const i = studyRoute.indexOf(meta);
-  return studyRoute[(i + offset + studyRoute.length) % studyRoute.length];
-}
-
-function revealPortal(): void {
-  if (!staged?.ready || portalPhase !== 'waiting' || activePortal?.id !== staged.meta.id) return;
-  const next = staged;
-  const previous = displayed;
-  staged = null;
-  displayed = next;
-  portalPhase = 'visible';
-  next.element.id = 'portal-iframe';
-  next.element.inert = false;
-  next.element.classList.add('ready');
-  const meta = next.meta;
-  next.element.contentWindow?.postMessage({
-    type: 'jardim:portal-activate',
-    previous: neighbor(meta, -1).name,
-    next: neighbor(meta, 1).name,
-  }, location.origin);
-  lastHandoff = {
-    id: meta.id,
-    warm: wasWarm,
-    readyMs: Math.round((next.readyAt ?? performance.now()) - next.started),
-    openMs: Math.round(performance.now() - requestedAt),
-  };
-  setLoader(false);
-  syncRenderLoop();
-
-  if (previous) {
-    previous.element.inert = true;
-    previous.element.removeAttribute('id');
-    previous.element.contentWindow?.postMessage({ type: 'jardim:portal-park' }, location.origin);
-  }
-  retireTimer = window.setTimeout(() => {
-    removeFrame(previous);
-    retireTimer = 0;
-    if (displayed === next && portalPhase === 'visible') stage(neighbor(meta, 1));
-  }, reduceMotion.matches ? 0 : 310);
-}
-
-function completeApproach(): void {
-  if (!activePortal || portalPhase !== 'approaching') return;
-  portalPhase = 'waiting';
-  if (staged?.ready) revealPortal();
-  else setLoader(true, activePortal.name, 'Abrindo o estudo…', 45, true);
-  syncRenderLoop();
-}
+applyQualityLevel(quality);
 
 function enterPortal(meta: GardenComponentMeta): void {
-  if (portalPhase === 'visible' && activePortal?.id === meta.id) return;
-  const switching = displayed !== null;
-  if (!activePortal) {
-    portalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    returnPosition.copy(camera.position);
-    returnTarget.copy(walker.target);
-  }
-  // A crossfade may still own its outgoing frame. Retire it before starting another load.
-  clearTimeout(retireTimer);
-  retireTimer = 0;
-  for (const frame of portalOverlay.querySelectorAll('iframe')) {
-    if (frame !== displayed?.element && frame !== staged?.element) frame.remove();
-  }
-  activePortal = meta;
-  portalPhase = switching ? 'waiting' : 'approaching';
-  requestedAt = performance.now();
-  const incoming = stage(meta);
-  wasWarm = incoming.ready;
-  walker.setEnabled(false);
-  canvas.inert = true;
-  hudRoot.inert = true;
-  hudRoot.style.opacity = '0';
-  interactionHint.hidden = true;
-  contactRing.visible = false;
-  retryPortalBtn.hidden = true;
-  retryPortalBtn.onclick = () => activePortal && enterPortal(activePortal);
-  if (firstFrameRendered) setLoader(false);
-  portalBackBtn.hidden = false;
-  portalBackBtn.focus();
-
-  if (switching) {
-    if (incoming.ready) revealPortal();
-    else setLoader(true, meta.name, 'Abrindo o estudo…', 45, true);
-  } else {
-    const { position, target } = frameCamera(meta);
-    lodManager.prioritize(meta.id);
-    flyTo(position, target);
-    if (wasWarm) flightDuration = Math.min(flightDuration, 0.85);
-  }
-  syncRenderLoop();
+  lifecycle.enter(meta);
 }
 
 function exitPortal(): void {
-  if (!activePortal) return;
-  const outgoing = displayed;
-  activePortal = null;
-  portalPhase = null;
-  displayed = null;
-  removeFrame(staged);
-  staged = null;
-  clearTimeout(retireTimer);
-  retireTimer = 0;
-  for (const frame of portalOverlay.querySelectorAll('iframe')) {
-    if (frame !== outgoing?.element) frame.remove();
-  }
-  if (outgoing) {
-    outgoing.element.inert = true;
-    outgoing.element.removeAttribute('id');
-    outgoing.element.classList.remove('ready');
-    outgoing.element.contentWindow?.postMessage({ type: 'jardim:portal-park' }, location.origin);
-    window.setTimeout(() => removeFrame(outgoing), reduceMotion.matches ? 0 : 310);
-  }
-  flying = false;
-  lodManager.prioritize(null);
-  nearby = null;
-  nearbySince = performance.now();
-  walker.place(returnPosition, returnTarget);
-  walker.setEnabled(true);
-  retryPortalBtn.hidden = true;
-  setLoader(contextLost, 'Jardim Botânico 3D', 'Aguardando recuperação do vídeo…', 0);
-  portalBackBtn.hidden = true;
-  canvas.inert = false;
-  hudRoot.inert = false;
-  hudRoot.style.opacity = '';
-  if (portalTrigger?.isConnected) portalTrigger.focus();
-  portalTrigger = null;
-  syncRenderLoop();
+  lifecycle.exit();
 }
-
-window.addEventListener('message', (event) => {
-  if (event.origin !== location.origin) return;
-  const message = event.data;
-  if (staged && event.source === staged.element.contentWindow && message?.type === 'jardim:portal-ready') {
-    clearTimeout(staged.expires);
-    staged.ready = true;
-    staged.readyAt = performance.now();
-    revealPortal();
-    return;
-  }
-  if (!displayed || event.source !== displayed.element.contentWindow) return;
-  if (message?.type === 'jardim:portal-exit') exitPortal();
-  if (message?.type === 'jardim:portal-goto' && portalPhase === 'visible') {
-    if (message.direction === 'previous') enterPortal(neighbor(displayed.meta, -1));
-    if (message.direction === 'next') enterPortal(neighbor(displayed.meta, 1));
-  }
-});
 
 portalBackBtn.addEventListener('click', exitPortal);
 
-let windStrength = 1.0;
+// Camera Flight & Guided Tour
 let flying = false;
 const flyFromPos = new THREE.Vector3();
 const flyToPos = new THREE.Vector3();
@@ -388,6 +278,16 @@ const flyToTarget = new THREE.Vector3();
 let flyT = 0;
 let flightDuration = 1;
 let flightLift = 0;
+
+let guidedTour = false;
+let tourIndex = 0;
+let tourPause = 0;
+
+function stopGuidedTour(): void {
+  if (!guidedTour) return;
+  guidedTour = false;
+  hud.syncGuidedTour(false);
+}
 
 function flyTo(pos: THREE.Vector3, target: THREE.Vector3): void {
   flyFromPos.copy(camera.position);
@@ -401,33 +301,16 @@ function flyTo(pos: THREE.Vector3, target: THREE.Vector3): void {
   flying = true;
 }
 
-
-// HUD & Component Catalog (all 21 distinct studies)
-const catalog = buildComponentCatalog();
-const previewPlates = new StudyPreviews(catalog);
-scene.add(previewPlates.root);
-const componentsById = new Map(catalog.map((meta) => [meta.id, meta]));
-// The walk winds through nearby specimens before crossing to the next area.
-const remaining = catalog.filter((meta) => meta.id !== 'lago');
-const studyRoute = [componentsById.get('lago')!];
-while (remaining.length) {
-  const current = studyRoute[studyRoute.length - 1];
-  remaining.sort((a, b) => a.position.distanceToSquared(current.position) - b.position.distanceToSquared(current.position));
-  studyRoute.push(remaining.shift()!);
-}
-
 const interactionHint = document.createElement('button');
 interactionHint.type = 'button';
 interactionHint.className = 'garden-nearby';
 interactionHint.hidden = true;
-interactionHint.onclick = () => { if (nearby && !activePortal) enterPortal(nearby); };
+interactionHint.onclick = () => { if (nearby && !lifecycle.activePortal) enterPortal(nearby); };
 document.body.append(interactionHint);
-let nearbySince = 0;
-let lastProximity = -Infinity;
 
 const contactRing = new THREE.Mesh(
   new THREE.RingGeometry(0.87, 1, 54).rotateX(-Math.PI / 2),
-  new THREE.MeshBasicMaterial({ color: 0xd9ebad, transparent: true, opacity: 0.78, depthWrite: false }),
+  new THREE.MeshBasicMaterial({ color: 0xd9ebad, transparent: true, opacity: 0.78, depthWrite: false })
 );
 contactRing.visible = false;
 scene.add(contactRing);
@@ -441,7 +324,7 @@ function distanceFromStudy(meta: GardenComponentMeta): number {
 }
 
 function updateProximity(now: number): void {
-  if (activePortal || flying || now - lastProximity < 100) return;
+  if (lifecycle.activePortal || flying || now - lastProximity < 100) return;
   lastProximity = now;
   let closest = nearby && distanceFromStudy(nearby) <= 3.4 ? nearby : null;
   let nearestDistance = closest ? distanceFromStudy(closest) - 0.30 : 3.0;
@@ -454,14 +337,11 @@ function updateProximity(now: number): void {
   if (closest !== nearby) {
     nearby = closest;
     nearbySince = now;
-    if (staged && staged.meta !== closest) {
-      removeFrame(staged);
-      staged = null;
-    }
+    lifecycle.clearStaged(closest);
     walker.setNearby(Boolean(closest));
     interactionHint.hidden = !closest;
     if (closest) {
-      interactionHint.textContent = `${closest.name} · Clique ou E para abrir`;
+      interactionHint.textContent = `${closest.name} (${closest.species}) · Explorar [E]`;
       lodManager.prioritize(closest.id);
     }
     contactRing.visible = Boolean(closest && closest.id !== 'lago');
@@ -471,35 +351,73 @@ function updateProximity(now: number): void {
       contactRing.scale.setScalar(closest.id === 'estufa' ? 2.5 : (closest.pinHeight ?? 1) > 2.2 ? 1.25 : 0.66);
     }
   }
-  if (nearby && !staged && now - nearbySince > 260) stage(nearby);
+  if (nearby && !lifecycle.staged && lifecycle.canSpeculativelyPreload() && now - nearbySince > 260) {
+    lifecycle.stage(nearby);
+  }
 }
 
 const hud = new GardenHUD(hudRoot, catalog, {
   onSelectComponent: (meta) => {
-    const t = meta.position.clone().add(meta.targetOffset);
-    const p = meta.position.clone().add(meta.cameraOffset);
+    stopGuidedTour();
+    const { position, target } = frameCamera(meta);
     lodManager.prioritize(meta.id);
-    flyTo(p, t);
+    flyTo(position, target);
   },
-  onEnterComponent: (meta) => {
-    enterPortal(meta);
-  },
+  onEnterComponent: (meta) => enterPortal(meta),
   onResetOverview: () => {
+    stopGuidedTour();
     lodManager.prioritize(null);
     flyTo(OVERVIEW_POS, OVERVIEW_TARGET);
   },
   onTimeChange: (preset) => {
     timeOfDay = preset;
-    removeFrame(staged);
-    staged = null;
-    gardenBase.setTimeOfDay(preset);
+    lifecycle.clearStaged();
+    gardenBase.setTimeOfDay(timeOfDay, weather);
+    ambientLife.setAtmosphere(timeOfDay, weather);
+    gardenAudio.setAtmosphere(timeOfDay, weather);
+    lifecycle.broadcastEnvironment();
+  },
+  onWeatherChange: (nextWeather) => {
+    weather = nextWeather;
+    lifecycle.clearStaged();
+    gardenBase.setTimeOfDay(timeOfDay, weather);
+    weatherSystem.setWeather(weather);
+    ambientLife.setAtmosphere(timeOfDay, weather);
+    gardenAudio.setAtmosphere(timeOfDay, weather);
+    lifecycle.broadcastEnvironment();
   },
   onWindChange: (w) => {
     windStrength = w;
+    lifecycle.broadcastEnvironment();
+  },
+  onQualityChange: (profile) => {
+    qualityMode = profile;
+    if (profile !== 'auto') {
+      applyQualityLevel(PROFILE_INDEX[profile]);
+    }
+  },
+  onAudioToggle: (enabled) => {
+    void gardenAudio.setEnabled(enabled);
+  },
+  onAudioVolume: (vol) => {
+    gardenAudio.setVolume(vol);
+  },
+  onToggleGuidedTour: () => {
+    guidedTour = !guidedTour;
+    if (guidedTour) {
+      tourIndex = 0;
+      tourPause = 0;
+      const first = studyRoute[tourIndex];
+      const { position, target } = frameCamera(first);
+      lodManager.prioritize(first.id);
+      hud.select(first, false);
+      flyTo(position, target);
+    }
+    return guidedTour;
   },
 });
 
-// Raycast click / double-click on 3D meshes in the garden
+// Raycast click on 3D meshes
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
@@ -532,7 +450,7 @@ function pickComponentAt(clientX: number, clientY: number): GardenComponentMeta 
 }
 
 canvas.addEventListener('click', (event) => {
-  if (activePortal || (document.pointerLockElement !== canvas && Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) > 5)) return;
+  if (lifecycle.activePortal || (document.pointerLockElement !== canvas && Math.hypot(event.clientX - downPos.x, event.clientY - downPos.y) > 5)) return;
   const selected = pickComponentAt(event.clientX, event.clientY);
   if (!selected) return;
   hud.select(selected, false);
@@ -540,17 +458,22 @@ canvas.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && activePortal) {
+  if (e.key === 'Escape' && lifecycle.activePortal) {
     exitPortal();
     return;
   }
-  if (activePortal || !isGardenShortcut(e) || e.repeat) return;
+  if (lifecycle.activePortal || !isGardenShortcut(e) || e.repeat) return;
   if (e.code === 'KeyE' && nearby) {
     enterPortal(nearby);
     return;
   }
+  if (e.key === 'm' || e.key === 'M') {
+    hud.toggleMap();
+    return;
+  }
   if (e.key === 'h' || e.key === 'H') hud.toggleZen();
   if (e.key === 'r' || e.key === 'R') {
+    stopGuidedTour();
     hud.clearSelection();
     lodManager.prioritize(null);
     flyTo(OVERVIEW_POS, OVERVIEW_TARGET);
@@ -585,24 +508,22 @@ window.addEventListener('resize', () => {
     return Boolean(found);
   },
   exitPortal,
-  isPortalOpen: () => Boolean(activePortal),
+  isPortalOpen: () => Boolean(lifecycle.activePortal),
   getPortalStats: () => ({
-    live: portalOverlay.querySelectorAll('iframe').length,
-    displayed: displayed?.meta.id ?? null,
-    preloaded: staged?.ready ? staged.meta.id : null,
-    staging: staged?.meta.id ?? null,
+    live: lifecycle.getLiveFrameCount(),
+    displayed: lifecycle.displayed?.meta.id ?? null,
+    preloaded: lifecycle.staged?.ready ? lifecycle.staged.meta.id : null,
+    staging: lifecycle.staged?.meta.id ?? null,
     nearby: nearby?.id ?? null,
-    lastHandoff: { ...lastHandoff },
+    lastHandoff: { ...lifecycle.lastHandoff },
   }),
   getCameraPosition: () => camera.position.toArray(),
-  // Diagnóstico: meshes visíveis agrupadas pelo filho direto da cena (ajuda a achar o gargalo de draw calls).
   getDrawBreakdown: () => {
     const byGroup: Record<string, number> = {};
     let total = 0;
     scene.traverseVisible((object) => {
       if (!(object as THREE.Mesh).isMesh && !(object as THREE.Points).isPoints) return;
       total++;
-      // Sobe até o ancestral mais próximo com nome/componentId, para separar grama, terreno, árvores etc.
       let top: THREE.Object3D = object;
       while (top.parent && top.parent !== scene && !top.name && !top.userData.componentId) top = top.parent;
       const key = top.name || top.userData.componentId || `${object.type}:${object.parent?.type ?? '?'}`;
@@ -611,6 +532,7 @@ window.addEventListener('resize', () => {
     return { total, byGroup: Object.fromEntries(Object.entries(byGroup).sort((a, b) => b[1] - a[1]).slice(0, 15)) };
   },
   resetOverview: () => {
+    stopGuidedTour();
     hud.clearSelection();
     lodManager.prioritize(null);
     flyTo(OVERVIEW_POS, OVERVIEW_TARGET);
@@ -621,16 +543,19 @@ let frameRequest: number | null = null;
 let lastFrame: number | null = null;
 let elapsed = 0;
 let telemetryTimer = 0;
-let lastReflection = -Infinity;
 let lastPins = -Infinity;
 let recoverySamples = 0;
 let qualityTimer = 0;
 let smoothedFrame = 16.7;
-let firstFrameRendered = false;
-let contextLost = false;
+const lookDir = new THREE.Vector3();
 
 function syncRenderLoop(): void {
-  const paused = portalPhase === 'visible' || portalPhase === 'waiting' || portalPhase === 'failed' || document.hidden || contextLost;
+  const paused =
+    lifecycle.phase === 'visible' ||
+    lifecycle.phase === 'waiting' ||
+    lifecycle.phase === 'failed' ||
+    document.hidden ||
+    contextLost;
   if (paused) {
     if (frameRequest !== null) cancelAnimationFrame(frameRequest);
     frameRequest = null;
@@ -649,18 +574,14 @@ function animate(timestamp: number): void {
   elapsed += dt;
   qualityTimer += dt;
   smoothedFrame += (Math.min(frameMs, 100) - smoothedFrame) * 0.06;
-  if (qualityTimer >= 3) {
+
+  if (qualityMode === 'auto' && qualityTimer >= 2) {
     recoverySamples = smoothedFrame < 17.5 ? recoverySamples + 1 : 0;
     const next = smoothedFrame > 24 ? Math.max(0, quality - 1) :
-      recoverySamples >= 3 ? Math.min(maxQuality, quality + 1) : quality;
+      recoverySamples >= 2 ? Math.min(maxQuality, quality + 1) : quality;
     if (next !== quality) {
-      quality = next;
       recoverySamples = 0;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityRatios[quality]));
-      gardenBase.setGrassDensity(grassDensities[quality]);
-      gardenBase.setShadowResolution([512, 1024, 2048][quality]);
-      pond.setReflectionResolution(quality === 0 ? 256 : 512);
-      lastReflection = -Infinity;
+      applyQualityLevel(next);
     }
     qualityTimer = 0;
   }
@@ -670,41 +591,60 @@ function animate(timestamp: number): void {
     const ease = flyT ** 3 * (10 + flyT * (-15 + 6 * flyT));
     camera.position.lerpVectors(flyFromPos, flyToPos, ease);
     camera.position.y += Math.sin(ease * Math.PI) * flightLift;
-    camera.position.y = Math.max(camera.position.y, getTerrainHeight(camera.position.x, camera.position.z) + 0.14);
+    clampCameraAboveTerrain(camera.position, 0.14);
     walker.target.lerpVectors(flyFromTarget, flyToTarget, ease);
     camera.lookAt(walker.target);
     if (flyT >= 1) {
       flying = false;
       walker.face(walker.target);
     }
-  } else if (!activePortal) {
+  } else if (!lifecycle.activePortal) {
     walker.update(dt);
+    if (guidedTour) {
+      tourPause += dt;
+      if (tourPause >= 3.2) {
+        tourPause = 0;
+        tourIndex = (tourIndex + 1) % studyRoute.length;
+        const nextStudy = studyRoute[tourIndex];
+        const { position, target } = frameCamera(nextStudy);
+        lodManager.prioritize(nextStudy.id);
+        hud.select(nextStudy, false);
+        flyTo(position, target);
+      }
+    }
   }
+
   updateProximity(timestamp);
   gardenBase.update(elapsed, windStrength);
   camera.updateMatrixWorld();
   gardenBase.updateShadows();
   pond.update(dt, elapsed, windStrength);
+  weatherSystem.update(elapsed, windStrength, camera.position);
+  ambientLife.update(elapsed);
+  gardenAudio.update(dt, camera.position, windStrength);
   lodManager.update(camera.position, dt, elapsed, windStrength);
-  previewPlates.update(camera, elapsed, Boolean(activePortal));
+  previewPlates.update(camera, elapsed, Boolean(lifecycle.activePortal));
 
   moteUniforms.uMoteTime.value = elapsed;
   moteUniforms.uMoteWind.value = windStrength;
 
-  // Update world matrices and shadow maps in the main pass before the first reflection.
   if (firstFrameRendered && elapsed - lastReflection >= (quality === 0 ? 1 / 12 : 1 / 24)) {
     pond.renderReflection(renderer, scene, camera);
     lastReflection = elapsed;
   }
-  sceneCalls = finish.render(renderer, scene, camera, quality === 2);
-  if (!flying) completeApproach();
+  sceneCalls = finish.render(renderer, scene, camera, quality >= 2);
+  if (!flying) lifecycle.completeApproach();
 
   if (!firstFrameRendered) {
     firstFrameRendered = true;
-    if (!activePortal) setLoader(false);
+    if (!lifecycle.activePortal) setLoader(false);
   }
   if (elapsed - lastPins >= 1 / 30) {
     hud.updatePins(camera, window.innerWidth, window.innerHeight);
+    if (hud.map.isOpen()) {
+      camera.getWorldDirection(lookDir);
+      hud.map.updatePlayer(camera.position.x, camera.position.z, Math.atan2(-lookDir.x, -lookDir.z));
+    }
     lastPins = elapsed;
   }
 
@@ -727,7 +667,7 @@ reticle.className = 'garden-reticle';
 reticle.setAttribute('aria-hidden', 'true');
 document.body.append(reticle);
 document.addEventListener('pointerlockchange', () => {
-  reticle.classList.toggle('visible', document.pointerLockElement === canvas && !activePortal);
+  reticle.classList.toggle('visible', document.pointerLockElement === canvas && !lifecycle.activePortal);
 });
 
 document.addEventListener('visibilitychange', syncRenderLoop);
@@ -735,11 +675,11 @@ canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
   contextLost = true;
   syncRenderLoop();
-  if (!activePortal) setLoader(true, 'Jardim Botânico 3D', 'Aguardando recuperação do vídeo…', 0);
+  if (!lifecycle.activePortal) setLoader(true, 'Jardim Botânico 3D', 'Aguardando recuperação do vídeo…', 0);
 });
 canvas.addEventListener('webglcontextrestored', () => {
   contextLost = false;
-  if (!activePortal) setLoader(false);
+  if (!lifecycle.activePortal) setLoader(false);
   syncRenderLoop();
 });
 syncRenderLoop();

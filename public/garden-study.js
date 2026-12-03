@@ -39,6 +39,23 @@
   let reported = false;
   let parked = false;
 
+  // Pause requestAnimationFrame loops inside parked study iframes so inactive studies consume zero GPU/CPU.
+  const nativeRAF = window.requestAnimationFrame.bind(window);
+  const pendingRAF = [];
+  window.requestAnimationFrame = (cb) => {
+    if (parked) {
+      pendingRAF.push(cb);
+      return 0;
+    }
+    return nativeRAF(cb);
+  };
+  function flushParkedRAF() {
+    while (pendingRAF.length && !parked) {
+      const cb = pendingRAF.shift();
+      if (typeof cb === 'function') nativeRAF(cb);
+    }
+  }
+
   function pixelRatio(requested = 1, width = innerWidth, height = innerHeight) {
     return Math.min(requested, maxDpr, Math.sqrt(maxPixels / Math.max(1, width * height)));
   }
@@ -111,5 +128,12 @@
     return renderer;
   }
 
-  window.JardimEstudo = { attach, pixelRatio, setParked: (value) => { parked = value; } };
+  window.JardimEstudo = {
+    attach,
+    pixelRatio,
+    setParked: (value) => {
+      parked = Boolean(value);
+      if (!parked) flushParkedRAF();
+    },
+  };
 })();

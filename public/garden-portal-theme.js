@@ -38,6 +38,10 @@
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent || event.origin !== location.origin) return;
     if (event.data?.type === 'jardim:portal-park') window.JardimEstudo?.setParked(true);
+    if (event.data?.type === 'jardim:portal-dispose') {
+      window.JardimEstudo?.setParked(true);
+      return;
+    }
     if (event.data?.type !== 'jardim:portal-activate') return;
     window.JardimEstudo?.setParked(false);
     if (!navigation) buildNavigation();
