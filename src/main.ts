@@ -457,6 +457,19 @@ canvas.addEventListener('click', (event) => {
   enterPortal(selected);
 });
 
+canvas.addEventListener('dblclick', (event) => {
+  if (lifecycle.activePortal || document.pointerLockElement === canvas) return;
+  if (pickComponentAt(event.clientX, event.clientY)) return;
+  pointer.set((event.clientX / innerWidth) * 2 - 1, -(event.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObject(gardenBase.terrainMesh, false);
+  if (hits.length > 0) {
+    stopGuidedTour();
+    flying = false;
+    walker.walkTo(hits[0].point);
+  }
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && lifecycle.activePortal) {
     exitPortal();
@@ -599,7 +612,7 @@ function animate(timestamp: number): void {
       walker.face(walker.target);
     }
   } else if (!lifecycle.activePortal) {
-    walker.update(dt);
+    walker.update(Math.min(frameMs / 1000, 0.1));
     if (guidedTour) {
       tourPause += dt;
       if (tourPause >= 3.2) {

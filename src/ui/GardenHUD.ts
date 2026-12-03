@@ -440,7 +440,7 @@ export class GardenHUD {
       <span class="hud-detail-badge">Cena Integrada</span>
       <h3>Jardim Botânico Realista</h3>
       <div class="hud-detail-species">Escala 1:1 (1 unidade = 1 metro)</div>
-      <p class="hud-detail-desc">Caminhe com WASD ou as setas. Arraste para olhar ou pressione F para usar o mouse livremente. Aproxime-se e pressione E para abrir um estudo.</p>
+      <p class="hud-detail-desc">Caminhe com WASD, setas, roda do mouse (scroll) ou clique duplo no chão. Arraste (botão esquerdo para olhar, direito para mover) ou pressione F. E abre um estudo próximo.</p>
       <div class="hud-detail-tech">21 estudos interativos, das carpas do lago aos detalhes de uma folha.</div>
     `;
   }

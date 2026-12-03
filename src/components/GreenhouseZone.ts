@@ -422,9 +422,21 @@ export class GreenhouseZone implements UpdatableComponent {
 
   private buildHangingVines(): void {
     const rng = mulberry32(812);
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3d7a36, roughness: 0.55, side: THREE.DoubleSide });
+    const leafTex = createLeafVeinTexture(64, '#366f30', '#79b355', '#4b8c40');
+    const leafMat = new THREE.MeshStandardMaterial({
+      map: leafTex.map,
+      roughness: 0.55,
+      side: THREE.DoubleSide,
+    });
     const stemMat = new THREE.MeshStandardMaterial({ color: 0x355c2b, roughness: 0.75 });
-    const leafGeo = new THREE.PlaneGeometry(0.085, 0.12);
+    const leafGeo = new THREE.PlaneGeometry(0.072, 0.12, 1, 2);
+    const pos = leafGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = (y + 0.06) / 0.12;
+      pos.setX(i, pos.getX(i) * Math.sin(Math.PI * THREE.MathUtils.clamp(t, 0.05, 0.95)));
+    }
+    leafGeo.computeVertexNormals();
 
     for (let v = 0; v < 6; v++) {
       const vine = new THREE.Group();

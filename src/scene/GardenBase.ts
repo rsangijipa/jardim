@@ -163,6 +163,7 @@ export function distanceToPath(x: number, z: number): number {
 
 export class GardenBase {
   public readonly group = new THREE.Group();
+  public terrainMesh!: THREE.Mesh;
   public readonly sunLight: THREE.DirectionalLight;
   public readonly hemiLight: THREE.HemisphereLight;
   public readonly sunDir = new THREE.Vector3(0.5, 0.7, 0.4).normalize();
@@ -425,6 +426,7 @@ export class GardenBase {
     const terrain = new THREE.Mesh(geo, mat);
     terrain.receiveShadow = true;
     terrain.name = 'GardenTerrain';
+    this.terrainMesh = terrain;
     this.group.add(terrain);
   }
 
