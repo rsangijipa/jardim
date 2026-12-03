@@ -20,6 +20,7 @@ const SOLID_OBSTACLES: ReadonlyArray<{ x: number; z: number; r: number }> = [
   { x: 10.2, z: 2.5, r: 1.1 },    // Pérgola Bougainvillea
   { x: -1.8, z: -3.4, r: 0.78 },  // Banco do lago
   { x: -11.4, z: 1.8, r: 1.45 },  // Casa da árvore ao lado do lago
+  { x: -8.08, z: 6.22, r: 1.05 }, // Rocha com sulcos na margem do lago
 ];
 
 export function walkable(x: number, z: number): boolean {

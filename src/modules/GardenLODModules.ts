@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeStaticTree } from '../engine/mergeStaticMeshes';
 import { getAgedWoodMaterial } from '../materials/NaturalMaterials';
-import { getTerrainHeight, mulberry32 } from '../utils/noise';
+import { fbm2D, getTerrainHeight, mulberry32, smoothstep } from '../utils/noise';
 import type { LODModuleInstance } from '../types/garden';
 
 const h = (x: number, z: number) => getTerrainHeight(x, z);
@@ -829,6 +829,77 @@ export function createAllLODModules(): LODModuleInstance[] {
       },
       loadHighRes: () => import('../components/TreehouseCabin').then(({ TreehouseCabin }) => () => {
         const comp = new TreehouseCabin();
+        comp.group.position.set(0, 0, 0);
+        return { object: comp.group, update: (dt, el, w) => comp.update(dt, el, w) };
+      }),
+    },
+
+    // 22. Rocha com sulcos (beira do lago)
+    {
+      id: 'rocha-sulcos',
+      position: new THREE.Vector3(-8.08, h(-8.08, 6.22), 6.22),
+      loadRadius: 15.0,
+      unloadRadius: 19.0,
+      buildLowRes: () => {
+        const g = new THREE.Group();
+        const anchor = new THREE.Group();
+        anchor.rotation.y = 1.65;
+        g.add(anchor);
+
+        const bodyGeo = new THREE.SphereGeometry(0.66, 16, 18);
+        const pos = bodyGeo.attributes.position as THREE.BufferAttribute;
+        const cols = new Float32Array(pos.count * 3);
+        const c = new THREE.Color();
+        for (let i = 0; i < pos.count; i++) {
+          let vx = pos.getX(i);
+          let vy = pos.getY(i);
+          let vz = pos.getZ(i);
+          const len = Math.hypot(vx, vy, vz) || 1;
+          const nx = vx / len;
+          const ny = vy / len;
+          const nz = vz / len;
+          const y01 = THREE.MathUtils.clamp((ny + 1) * 0.5, 0, 1);
+          const wp = THREE.MathUtils.lerp(1.06, 0.72, Math.pow(y01, 1.4));
+          const dp = THREE.MathUtils.lerp(0.84, 0.54, Math.pow(y01, 1.25));
+          vx *= 0.88 * wp;
+          vy = ny * 1.04;
+          vz = vz * 0.78 * dp - Math.max(0, ny) * 0.12;
+          const n = fbm2D(nx * 3.0 + 2.5, ny * 3.2 + nz * 2.1, 3) - 0.5;
+          const diagGroove = nz > 0 ? Math.max(0, Math.sin((nx * 1.4 + y01 * 2.8) * Math.PI * 2) - 0.55) : 0;
+          const disp = n * 0.14 - diagGroove * 0.08;
+          const finalY = vy + 0.92;
+          pos.setXYZ(i, vx + nx * disp, finalY + ny * disp * 0.4, vz + nz * disp);
+
+          const wet = 1 - smoothstep(finalY, 0.58, 0.84);
+          const midCrack = Math.exp(-Math.pow((y01 - 0.56) * 14, 2)) * Math.max(0, nz);
+          c.setRGB(0.45, 0.41, 0.34, THREE.SRGBColorSpace)
+            .lerp(new THREE.Color(0xc4ab80), diagGroove * 0.95)
+            .lerp(new THREE.Color(0x211d18), midCrack * 0.85)
+            .lerp(new THREE.Color(0x2d2922), wet * 0.72);
+          cols[i * 3] = c.r;
+          cols[i * 3 + 1] = c.g;
+          cols[i * 3 + 2] = c.b;
+        }
+        bodyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        bodyGeo.computeVertexNormals();
+        anchor.add(new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })));
+
+        const leftStone = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), lowMat(0x5e5f59));
+        leftStone.position.set(-0.62, 0.58, 0.15);
+        leftStone.scale.set(1.15, 0.95, 1.0);
+        const rightStone = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), lowMat(0x6e5f4d));
+        rightStone.position.set(0.46, 0.56, 0.34);
+        rightStone.scale.set(1.2, 0.85, 0.95);
+        anchor.add(leftStone, rightStone);
+
+        const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 6), lowMat(0x88a426));
+        tuft.position.set(-0.12, 1.28, 0.46);
+        tuft.rotation.x = 0.55;
+        anchor.add(tuft);
+        return g;
+      },
+      loadHighRes: () => import('../components/LakesideGroovedRock').then(({ LakesideGroovedRock }) => () => {
+        const comp = new LakesideGroovedRock();
         comp.group.position.set(0, 0, 0);
         return { object: comp.group, update: (dt, el, w) => comp.update(dt, el, w) };
       }),

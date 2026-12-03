@@ -910,7 +910,7 @@ export class GardenBase {
     ctx.fillText('JARDIM BOTÂNICO', 128, 56);
     ctx.fillStyle = '#b9cf9e';
     ctx.font = 'italic 16px Georgia, serif';
-    ctx.fillText('22 Estudos Naturais', 128, 88);
+    ctx.fillText('23 Estudos Naturais', 128, 88);
     const plaqueTex = new THREE.CanvasTexture(canvas);
     plaqueTex.colorSpace = THREE.SRGBColorSpace;
     const plaque = new THREE.Mesh(
