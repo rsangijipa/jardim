@@ -173,6 +173,8 @@ export class GardenBase {
   private terrainUniforms = { uTime: { value: 0 } };
   private lanternLights: THREE.PointLight[] = [];
   private lanternMats: THREE.MeshStandardMaterial[] = [];
+  private sunbeams: THREE.Mesh[] = [];
+  private sunbeamMat!: THREE.ShaderMaterial;
   private fog: THREE.FogExp2;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -311,6 +313,7 @@ export class GardenBase {
     this.buildGardenBenchAndLanterns();
     this.buildEntrancePortal();
     this.buildTropicalPalmsAndFerns();
+    this.buildSunbeams();
 
     this.bindShadows(this.group);
     this.setTimeOfDay('manha');
@@ -670,13 +673,13 @@ export class GardenBase {
     };
     foliageMat.customProgramCacheKey = () => 'garden-crown-clump';
 
-    const count = 116;
+    const count = 152;
     const crowns = new THREE.InstancedMesh(crownGeo, foliageMat, count * 4);
     crowns.castShadow = true;
     crowns.receiveShadow = true;
 
     // Cartões de folha com alpha em volta do núcleo: uma única InstancedMesh para todas as copas.
-    const CARDS_PER_LOBE = 90;
+    const CARDS_PER_LOBE = 94;
     const leafGeo = new THREE.PlaneGeometry(1, 0.62);
     leafGeo.translate(0, 0.31, 0);
     const leafMat = new THREE.MeshStandardMaterial({
@@ -720,14 +723,14 @@ export class GardenBase {
 
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.10;
-      const tree = i % 4 === 0;
-      const distance = tree ? 19 + rng() * 8.0 : 16.4 + rng() * 5.3;
+      const tree = i % 3 === 0;
+      const distance = tree ? 18.5 + rng() * 10.5 : 16.2 + rng() * 6.8;
       const x = Math.cos(angle) * distance;
       const z = Math.sin(angle) * distance;
       const y = getTerrainHeight(x, z);
-      const size = 0.74 + rng() * 0.92;
+      const size = 0.85 + rng() * 1.05;
       const hue = 0.21 + rng() * 0.12;
-      const height = tree ? 2.9 + size * (0.74 + rng() * 1.6) : 0.6 + size * 0.22;
+      const height = tree ? 3.2 + size * (0.85 + rng() * 1.7) : 0.65 + size * 0.28;
       const base = new THREE.Vector3(x, y - 0.04, z);
       const crown = new THREE.Vector3(x + (rng() - 0.5) * size, y + height, z + (rng() - 0.5) * size);
       if (tree) wood(base, crown, size * 0.18);
@@ -743,21 +746,23 @@ export class GardenBase {
         dummy.position.copy(end);
         dummy.rotation.set((rng() - 0.5) * 0.25, turn, (rng() - 0.5) * 0.25);
         dummy.scale.set(width * (0.85 + rng() * 0.35), width * (tree ? 0.93 : 0.64), width * (0.78 + rng() * 0.29));
+        // Radii for airy outer leaf cards, while inner core stays compact so no sphere silhouette shows.
+        radii.copy(dummy.scale);
+        dummy.scale.multiplyScalar(0.42);
         dummy.updateMatrix();
         crowns.setMatrixAt(crownIndex, dummy.matrix);
-        color.setHSL(hue + (rng() - 0.5) * 0.035, 0.28 + rng() * 0.22, 0.24 + rng() * 0.15, THREE.SRGBColorSpace);
+        color.setHSL(hue + (rng() - 0.5) * 0.035, 0.28 + rng() * 0.22, 0.18 + rng() * 0.12, THREE.SRGBColorSpace);
         crowns.setColorAt(crownIndex++, color);
 
-        // Folhas espalhadas na casca do elipsoide do lobo (raio = dummy.scale).
-        radii.copy(dummy.scale);
+        // Folhas espalhadas na casca do lobo (sem silhueta esférica visível).
         for (let k = 0; k < CARDS_PER_LOBE; k++) {
           const u = rng() * 2 - 1;
           const th = rng() * Math.PI * 2;
           const s = Math.sqrt(1 - u * u);
-          const shell = 0.66 + rng() * 0.34;
+          const shell = 0.5 + rng() * 0.56;
           const local = new THREE.Vector3(s * Math.cos(th), u, s * Math.sin(th)).multiplyScalar(shell);
           local.multiply(radii).applyEuler(dummy.rotation).add(dummy.position);
-          const leafSize = width * (0.36 + rng() * 0.16);
+          const leafSize = width * (0.44 + rng() * 0.22);
           cardDummy.position.copy(local);
           cardDummy.rotation.set(rng() * Math.PI * 2, rng() * Math.PI * 2, rng() * Math.PI * 2);
           cardDummy.scale.setScalar(leafSize);
@@ -914,7 +919,25 @@ export class GardenBase {
   private buildTropicalPalmsAndFerns(): void {
     const rng = mulberry32(8842);
     const trunkMat = getAgedWoodMaterial(0x6b5a46, 519);
-    const frondMat = getWaxyFoliageMaterial(0x3a6a2e, true);
+    const frondMat = new THREE.MeshStandardMaterial({
+      map: createPalmFrondTexture(),
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.62,
+    });
+    const frondGeo = new THREE.PlaneGeometry(0.95, 2.35, 2, 8);
+    frondGeo.translate(0, 1.175, 0);
+    frondGeo.rotateX(Math.PI / 2);
+    const fPos = frondGeo.attributes.position;
+    for (let i = 0; i < fPos.count; i++) {
+      const z = fPos.getZ(i);
+      const t = THREE.MathUtils.clamp(z / 2.35, 0, 1);
+      const x = fPos.getX(i);
+      const archY = Math.sin(t * Math.PI * 0.85) * 0.36 - t * t * 0.85;
+      const droop = Math.abs(x) * 0.18;
+      fPos.setY(i, archY - droop);
+    }
+    frondGeo.computeVertexNormals();
 
     // 5 tropical palms framing the conservatory, pond, and entrance
     const palmSpots: [number, number, number, number][] = [
@@ -947,11 +970,8 @@ export class GardenBase {
         const frondGroup = new THREE.Group();
         frondGroup.position.copy(crownPos);
         frondGroup.rotation.y = ang;
-        frondGroup.rotation.x = 0.35 + (f % 3) * 0.18;
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.15, 4), frondMat);
-        blade.scale.set(1.0, 1.0, 0.16);
-        blade.rotation.x = Math.PI * 0.56;
-        blade.position.set(0, -0.15, 1.05);
+        frondGroup.rotation.x = -0.18 + (f % 3) * 0.16;
+        const blade = new THREE.Mesh(frondGeo, frondMat);
         blade.castShadow = true;
         frondGroup.add(blade);
         palm.add(frondGroup);
@@ -1003,7 +1023,11 @@ export class GardenBase {
         fx = Math.cos(a) * r;
         fz = Math.sin(a) * r;
         const pDist = Math.hypot(fx - POND_CENTER_X, fz - POND_CENTER_Z);
-        if (pDist > pondShoreRadius(Math.atan2(fz - POND_CENTER_Z, fx - POND_CENTER_X)) + 0.55 && distanceToPath(fx, fz) > 0.72) {
+        if (
+          pDist > pondShoreRadius(Math.atan2(fz - POND_CENTER_Z, fx - POND_CENTER_X)) + 0.55 &&
+          distanceToPath(fx, fz) > 0.72 &&
+          Math.hypot(fx - 7.5, fz + 6.5) > 3.8
+        ) {
           break;
         }
       }
@@ -1024,6 +1048,124 @@ export class GardenBase {
     ferns.castShadow = true;
     ferns.receiveShadow = true;
     this.group.add(ferns);
+
+    // Low rustic wooden fence along the back/west pond bank
+    const fenceMat = getAgedWoodMaterial(0x69543e, 551);
+    const fenceGroup = new THREE.Group();
+    const fenceAngles = [2.65, 2.95, 3.25, 3.55, 3.85, 4.15];
+    const fencePosts: THREE.Vector3[] = [];
+    for (const a of fenceAngles) {
+      const r = pondShoreRadius(a) + 0.65;
+      const fx = POND_CENTER_X + Math.cos(a) * r;
+      const fz = POND_CENTER_Z + Math.sin(a) * r;
+      const fy = getTerrainHeight(fx, fz);
+      const p = new THREE.Vector3(fx, fy, fz);
+      fencePosts.push(p);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.56, 6), fenceMat);
+      post.position.set(fx, fy + 0.25, fz);
+      post.castShadow = true;
+      fenceGroup.add(post);
+    }
+    for (let i = 0; i < fencePosts.length - 1; i++) {
+      const a = fencePosts[i];
+      const b = fencePosts[i + 1];
+      const dist = a.distanceTo(b);
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, dist, 5), fenceMat);
+      rail.position.copy(a).lerp(b, 0.5);
+      rail.position.y += 0.42;
+      rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      rail.castShadow = true;
+      fenceGroup.add(rail);
+    }
+    this.group.add(fenceGroup);
+
+    // Purple pontederia (pickerelweed) flower spikes with stems & heart leaves along the pond shore
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0x6f57c9, roughness: 0.72 });
+    const stemMat = getWaxyFoliageMaterial(0x3a6e2d, true);
+    const spikeGeo = new THREE.ConeGeometry(0.028, 0.19, 6);
+    const stemGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.44, 5);
+    const heartLeafGeo = new THREE.PlaneGeometry(0.14, 0.22);
+    const spikes = new THREE.InstancedMesh(spikeGeo, spikeMat, 22);
+    const pStems = new THREE.InstancedMesh(stemGeo, stemMat, 22);
+    const pLeaves = new THREE.InstancedMesh(heartLeafGeo, stemMat, 22);
+    let sIdx = 0;
+    for (let i = 0; i < 22; i++) {
+      const a = 0.25 + (i % 6) * 0.14 + Math.floor(i / 6) * 1.1;
+      const r = pondShoreRadius(a) + 0.08 + (rng() - 0.5) * 0.22;
+      const sx = POND_CENTER_X + Math.cos(a) * r;
+      const sz = POND_CENTER_Z + Math.sin(a) * r;
+      const baseY = Math.max(-0.08, getTerrainHeight(sx, sz));
+      const hScale = 0.82 + rng() * 0.4;
+      const tiltX = (rng() - 0.5) * 0.12;
+      const tiltZ = (rng() - 0.5) * 0.12;
+
+      dummy.position.set(sx, baseY + 0.2 * hScale, sz);
+      dummy.rotation.set(tiltX, rng() * Math.PI, tiltZ);
+      dummy.scale.setScalar(hScale);
+      dummy.updateMatrix();
+      pStems.setMatrixAt(sIdx, dummy.matrix);
+
+      dummy.position.set(sx, baseY + 0.42 * hScale, sz);
+      dummy.updateMatrix();
+      spikes.setMatrixAt(sIdx, dummy.matrix);
+
+      dummy.position.set(sx + (rng() - 0.5) * 0.08, baseY + 0.18 * hScale, sz + (rng() - 0.5) * 0.08);
+      dummy.rotation.set(0.45, rng() * Math.PI * 2, 0.1);
+      dummy.scale.setScalar(hScale);
+      dummy.updateMatrix();
+      pLeaves.setMatrixAt(sIdx++, dummy.matrix);
+    }
+    pStems.count = sIdx;
+    pLeaves.count = sIdx;
+    spikes.count = sIdx;
+    this.group.add(pStems, pLeaves, spikes);
+  }
+
+  private buildSunbeams(): void {
+    this.sunbeamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xfff0c8) },
+        uIntensity: { value: 0.14 },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uIntensity;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float edge = sin(vUv.x * 3.14159265);
+          float fade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+          float shimmer = 0.85 + 0.15 * sin(uTime * 0.4 + vUv.x * 6.0);
+          float alpha = edge * edge * fade * uIntensity * shimmer;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+    });
+    const geo = new THREE.PlaneGeometry(3.8, 12.5);
+    const placements: [number, number, number, number][] = [
+      [-6.5, 5.2, -5.0, 0.38],
+      [-4.0, 5.5, -2.5, 0.42],
+      [-7.8, 4.9, -1.0, 0.34],
+    ];
+    for (const [x, y, z, rz] of placements) {
+      const m = new THREE.Mesh(geo, this.sunbeamMat);
+      m.position.set(x, y, z);
+      m.rotation.set(0.18, 0.52, -rz);
+      this.sunbeams.push(m);
+      this.group.add(m);
+    }
   }
 
   public setTimeOfDay(presetKey: TimeOfDay, weather: WeatherState = 'limpo'): void {
@@ -1068,6 +1210,14 @@ export class GardenBase {
     const eIntensity = presetKey === 'noite' ? 2.1 : isEvening ? 1.5 : 0.35;
     for (const l of this.lanternLights) l.intensity = lIntensity;
     for (const m of this.lanternMats) m.emissiveIntensity = eIntensity;
+
+    if (this.sunbeamMat) {
+      const showBeams = (presetKey === 'amanhecer' || presetKey === 'manha' || presetKey === 'tarde' || presetKey === 'dourada') &&
+        (weather === 'limpo' || weather === 'pos-chuva');
+      this.sunbeamMat.uniforms.uColor.value.copy(this.sunLight.color);
+      this.sunbeamMat.uniforms.uIntensity.value = showBeams ? (presetKey === 'dourada' ? 0.16 : 0.11) : 0.0;
+      for (const sb of this.sunbeams) sb.visible = showBeams;
+    }
 
     this.rebuildEnvironment();
   }
@@ -1169,6 +1319,7 @@ export class GardenBase {
     this.grassUniforms.uTime.value = elapsed;
     this.grassUniforms.uWind.value = windStrength;
     this.terrainUniforms.uTime.value = elapsed;
+    if (this.sunbeamMat) this.sunbeamMat.uniforms.uTime.value = elapsed;
   }
 }
 
@@ -1198,6 +1349,37 @@ function createLeafCardTexture(): THREE.CanvasTexture {
     ctx.moveTo(x, 32);
     ctx.lineTo(x + 8, 46);
     ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function createPalmFrondTexture(): THREE.CanvasTexture {
+  const [canvas, ctx] = makeCanvas(128, 256);
+  ctx.clearRect(0, 0, 128, 256);
+  // Central rachis stem
+  ctx.strokeStyle = '#4e6f2d';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(64, 254);
+  ctx.lineTo(64, 10);
+  ctx.stroke();
+  // Pinnate leaflets radiating along both sides
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const y = 244 - t * 224;
+    const span = Math.sin(Math.pow(t, 0.72) * Math.PI) * 56 + 6;
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = i % 2 === 0 ? '#3f732c' : '#4d8237';
+      ctx.beginPath();
+      ctx.moveTo(64, y);
+      ctx.quadraticCurveTo(64 + side * span * 0.6, y - 14, 64 + side * span, y - 22);
+      ctx.quadraticCurveTo(64 + side * span * 0.55, y - 6, 64, y - 5);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

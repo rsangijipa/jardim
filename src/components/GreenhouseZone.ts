@@ -123,6 +123,10 @@ export class GreenhouseZone implements UpdatableComponent {
       br.position.set(0, y, -D / 2);
       this.group.add(br);
     }
+    // Front eaves crossbeam tying all posts and hanging vines cleanly
+    const frontEave = new THREE.Mesh(backRail, ironMat);
+    frontEave.position.set(0, 0.14 + wallH, D / 2);
+    this.group.add(frontEave);
 
     // Warm interior conservatory pendant light
     const pendant = new THREE.PointLight(0xffcf87, 0.85, 6.5, 1.8);
@@ -162,19 +166,36 @@ export class GreenhouseZone implements UpdatableComponent {
       this.group.add(arch);
     }
 
-    // Barrel-vault glass roof + raised clerestory cap
-    const vaultGeo = new THREE.CylinderGeometry(archRadius, archRadius, W, 18, 1, true, -Math.PI / 2, Math.PI);
+    // Barrel-vault glass roof + curved purlins (no detached boxy gap)
+    const vaultGeo = new THREE.CylinderGeometry(archRadius, archRadius, W, 20, 1, true, -Math.PI / 2, Math.PI);
     vaultGeo.rotateZ(Math.PI / 2);
     const vaultGlass = new THREE.Mesh(vaultGeo, glassMat);
     vaultGlass.position.set(0, 0.14 + wallH, 0);
     vaultGlass.scale.set(1, 0.65, 1);
     this.group.add(vaultGlass);
 
-    const clerestory = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.26, 0.68), glassMat);
-    clerestory.position.set(0, 0.14 + wallH + archRadius * 0.65 + 0.12, 0);
-    const clerestoryFrame = new THREE.Mesh(new THREE.BoxGeometry(W * 0.74, 0.05, 0.72), ironMat);
-    clerestoryFrame.position.set(0, 0.14 + wallH + archRadius * 0.65 + 0.26, 0);
-    this.group.add(clerestory, clerestoryFrame);
+    for (const angle of [-0.65, 0, 0.65]) {
+      const purlin = new THREE.Mesh(new THREE.BoxGeometry(W + 0.08, 0.045, 0.045), ironMat);
+      purlin.position.set(
+        0,
+        0.14 + wallH + Math.cos(angle) * archRadius * 0.65,
+        Math.sin(angle) * archRadius
+      );
+      this.group.add(purlin);
+    }
+
+    // Arched glass fanlights closing the side vault gables
+    const fanShape = new THREE.Shape();
+    fanShape.absarc(0, 0, archRadius, 0, Math.PI, false);
+    fanShape.closePath();
+    const fanGeo = new THREE.ShapeGeometry(fanShape, 18);
+    fanGeo.rotateY(Math.PI / 2);
+    for (const s of [-1, 1]) {
+      const fan = new THREE.Mesh(fanGeo, glassMat);
+      fan.position.set((s * W) / 2, 0.14 + wallH, 0);
+      fan.scale.set(1, 0.65, 1);
+      this.group.add(fan);
+    }
 
     // Glass walls (back + left + right, front open for welcoming view)
     const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(W, wallH - 0.44), glassMat);
@@ -369,22 +390,54 @@ export class GreenhouseZone implements UpdatableComponent {
     bench.add(journal);
 
     this.group.add(bench);
+
+    // Floor terracotta corner pots + substrate sack grounded on slab
+    const cornerPotGeo = new THREE.CylinderGeometry(0.2, 0.14, 0.34, 14);
+    const fernBladeGeo = new THREE.ConeGeometry(0.09, 0.42, 4);
+    fernBladeGeo.translate(0, 0.21, 0);
+    for (const [px, pz] of [[-1.78, -1.08], [1.78, -1.08]]) {
+      const cp = new THREE.Mesh(cornerPotGeo, potMat);
+      cp.position.set(px, 0.31, pz);
+      cp.castShadow = true;
+      cp.receiveShadow = true;
+      this.group.add(cp);
+      for (let f = 0; f < 7; f++) {
+        const a = (f / 7) * Math.PI * 2;
+        const frond = new THREE.Mesh(fernBladeGeo, leafMat);
+        frond.scale.set(1, 1, 0.18);
+        frond.position.set(px, 0.46, pz);
+        frond.rotation.set(0.45, a, 0);
+        this.group.add(frond);
+      }
+    }
+    const bag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.44, 0.16, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x6f5841, roughness: 0.92 })
+    );
+    bag.position.set(-0.85, 0.22, -0.45);
+    bag.rotation.y = 0.22;
+    bag.castShadow = true;
+    this.group.add(bag);
   }
 
   private buildHangingVines(): void {
     const rng = mulberry32(812);
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x3d7a36, roughness: 0.55, side: THREE.DoubleSide });
-    const leafGeo = new THREE.PlaneGeometry(0.09, 0.13);
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x355c2b, roughness: 0.75 });
+    const leafGeo = new THREE.PlaneGeometry(0.085, 0.12);
 
     for (let v = 0; v < 6; v++) {
       const vine = new THREE.Group();
-      vine.position.set(-1.9 + v * 0.75, 2.35, 1.52);
-      const len = 0.45 + rng() * 0.55;
+      vine.position.set(-1.85 + v * 0.74, 2.39, 1.59);
+      const len = 0.44 + rng() * 0.48;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.004, len, 5), stemMat);
+      stem.position.y = -len * 0.5;
+      vine.add(stem);
       for (let i = 0; i < 7; i++) {
-        const t = i / 6;
+        const t = (i + 0.5) / 7;
         const leaf = new THREE.Mesh(leafGeo, leafMat);
-        leaf.position.set(Math.sin(i * 1.4) * 0.05, -t * len, Math.cos(i * 1.1) * 0.03);
-        leaf.rotation.set(0.4 + rng() * 0.4, rng() * Math.PI, (rng() - 0.5) * 0.5);
+        leaf.position.set(Math.sin(i * 1.4) * 0.035, -t * len, Math.cos(i * 1.1) * 0.025);
+        leaf.rotation.set(0.45 + rng() * 0.35, rng() * Math.PI, (rng() - 0.5) * 0.45);
         vine.add(leaf);
       }
       this.hangingVines.push(vine);

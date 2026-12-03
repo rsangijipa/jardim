@@ -552,6 +552,11 @@ html, body, #app {
   .garden-study-frame, #garden-loader { transition: none; }
 }
 
+.pin-label::before {
+  content: '🌿 ';
+  font-size: 10px;
+}
+
 .hud-btn:focus-visible,
 .pin-label:focus-visible,
 .garden-nearby:focus-visible,

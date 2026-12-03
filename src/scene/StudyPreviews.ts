@@ -49,32 +49,10 @@ export class StudyPreviews {
     return new THREE.CanvasTexture(image);
   }
 
-  update(camera: THREE.Camera, elapsed: number, approaching: boolean): void {
-    if (elapsed - this.last < 0.13) return;
-    this.last = elapsed;
-    const candidates = [];
+  update(_camera: THREE.Camera, _elapsed: number, _approaching: boolean): void {
+    // Keep 3D specimens unobstructed by flat photo billboards inside the garden.
     for (const plate of this.plates) {
       plate.sprite.visible = false;
-      if (approaching) continue;
-      const distance = camera.position.distanceTo(plate.sprite.position);
-      if (distance >= 4.6 && distance < 11.5) candidates.push({ plate, distance });
-    }
-    candidates.sort((a, b) => a.distance - b.distance);
-    let requested = false;
-    for (const { plate, distance } of candidates.slice(0, 3)) {
-      if (!plate.requested && !requested) {
-        requested = true;
-        plate.requested = true;
-        this.loader.load(`/estudos/${plate.meta.id}/previa.webp`, (texture) => {
-          texture.colorSpace = THREE.SRGBColorSpace;
-          plate.sprite.material.map = texture;
-          plate.sprite.material.needsUpdate = true;
-          plate.loaded = true;
-        }, undefined, () => {});
-      }
-      plate.sprite.visible = plate.loaded;
-      plate.sprite.material.opacity = 0.79 * THREE.MathUtils.smoothstep(distance, 4.6, 6.0)
-        * (1 - THREE.MathUtils.smoothstep(distance, 9.2, 11.5));
     }
   }
 

@@ -463,17 +463,27 @@ export class GardenHUD {
 
       const x = (v.x * 0.5 + 0.5) * width;
       const y = (-v.y * 0.5 + 0.5) * height;
-      const overDetailCard = x > width - 380 && y > height - 250;
+      const overDetailCard = x > width - 455 && y > height - 275;
       if (x < 24 || x > width - 24 || y < 80 || y > height - 20 || overDetailCard) continue;
 
       candidates.push({ pin, x, y, dist });
     }
 
     candidates.sort((a, b) => a.dist - b.dist);
-    for (const item of candidates.slice(0, 5)) {
+    const placed: { x: number; y: number }[] = [];
+    for (const item of candidates) {
+      if (placed.length >= 5) break;
+      let py = item.y;
+      for (const prev of placed) {
+        if (Math.abs(item.x - prev.x) < 155 && Math.abs(py - prev.y) < 30) {
+          py = prev.y - 32;
+        }
+      }
+      if (py < 80) continue;
+      placed.push({ x: item.x, y: py });
       item.pin.style.display = 'block';
       item.pin.style.left = `${item.x.toFixed(1)}px`;
-      item.pin.style.top = `${item.y.toFixed(1)}px`;
+      item.pin.style.top = `${py.toFixed(1)}px`;
       item.pin.style.opacity = String(THREE.MathUtils.clamp(1.25 - item.dist / 13.5, 0.35, 1));
     }
   }

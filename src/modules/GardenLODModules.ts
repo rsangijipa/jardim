@@ -1,11 +1,48 @@
 import * as THREE from 'three';
 import { mergeStaticTree } from '../engine/mergeStaticMeshes';
-import { getTerrainHeight } from '../utils/noise';
+import { getAgedWoodMaterial } from '../materials/NaturalMaterials';
+import { getTerrainHeight, mulberry32 } from '../utils/noise';
 import type { LODModuleInstance } from '../types/garden';
 
 const h = (x: number, z: number) => getTerrainHeight(x, z);
 
 const lowMatCache = new Map<string, THREE.MeshLambertMaterial>();
+
+function createBlossomCardTexture(palette: [string, string, string]): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, 128, 128);
+  const rng = mulberry32(419);
+  for (let i = 0; i < 11; i++) {
+    const cx = 64 + (rng() - 0.5) * 64;
+    const cy = 64 + (rng() - 0.5) * 64;
+    const r = 13 + rng() * 11;
+    const rot = rng() * Math.PI * 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2;
+      ctx.fillStyle = palette[(i + p) % 3];
+      ctx.beginPath();
+      ctx.ellipse(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, r * 0.52, r * 0.34, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f5d782';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const ipeBlossomTex = createBlossomCardTexture(['#f0a8ca', '#d973a5', '#b84c82']);
+const ixoraBlossomTex = createBlossomCardTexture(['#e83232', '#c81c24', '#f25841']);
+const bougBractTex = createBlossomCardTexture(['#d81f7b', '#b81264', '#ea4c98']);
 
 function lowMat(color: number, doubleSide = false): THREE.MeshLambertMaterial {
   const key = `${color}|${doubleSide ? 1 : 0}`;
@@ -51,18 +88,23 @@ export function createAllLODModules(): LODModuleInstance[] {
           arch.scale.set(1, 0.65, 1);
           g.add(arch);
         }
-        const vaultGeo = new THREE.CylinderGeometry(1.6, 1.6, 4.6, 14, 1, true, -Math.PI / 2, Math.PI);
+        const vaultGeo = new THREE.CylinderGeometry(1.6, 1.6, 4.6, 16, 1, true, -Math.PI / 2, Math.PI);
         vaultGeo.rotateZ(Math.PI / 2);
         const vault = new THREE.Mesh(vaultGeo, glazing);
         vault.position.set(0, 2.35, 0);
         vault.scale.set(1, 0.65, 1);
         g.add(vault);
 
-        const clerestory = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.24, 0.68), glazing);
-        clerestory.position.set(0, 3.5, 0);
-        const ridge = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.07, 0.07), frameMat);
-        ridge.position.set(0, 3.63, 0);
-        g.add(clerestory, ridge);
+        for (const angle of [-0.65, 0, 0.65]) {
+          const purlin = new THREE.Mesh(new THREE.BoxGeometry(4.68, 0.045, 0.045), frameMat);
+          purlin.position.set(0, 2.35 + Math.cos(angle) * 1.6 * 0.65, Math.sin(angle) * 1.6);
+          g.add(purlin);
+        }
+        const frontEave = new THREE.Mesh(new THREE.BoxGeometry(4.68, 0.05, 0.05), frameMat);
+        frontEave.position.set(0, 2.35, 1.6);
+        const backEave = new THREE.Mesh(new THREE.BoxGeometry(4.68, 0.05, 0.05), frameMat);
+        backEave.position.set(0, 2.35, -1.6);
+        g.add(frontEave, backEave);
 
         for (const side of [-1, 1]) {
           const sideKnee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 3.28), kneeMat);
@@ -116,38 +158,58 @@ export function createAllLODModules(): LODModuleInstance[] {
       buildLowRes: () => {
         const g = new THREE.Group();
         g.position.y = -0.1;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 4.1, 6), lowMat(0x4d4137));
+        const barkMat = getAgedWoodMaterial(0x4d4137, 303);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 4.1, 7), barkMat);
         trunk.position.y = 2.05;
-        const twigMat = lowMat(0x574637);
-        const blossom = lowMat(0xffffff);
-        const blooms = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), blossom, 26);
+        const blossomMat = new THREE.MeshLambertMaterial({
+          map: ipeBlossomTex,
+          alphaTest: 0.32,
+          side: THREE.DoubleSide,
+        });
+        const rng = mulberry32(1313);
+        const umbelCount = 28;
+        const cardsPerUmbel = 12;
+        const blooms = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.46, 0.46), blossomMat, umbelCount * cardsPerUmbel);
         const seed = Math.PI * (3 - Math.sqrt(5));
         const dummy = new THREE.Object3D();
         const up = new THREE.Vector3(0, 1, 0);
         const woodStart = new THREE.Vector3(0, 2.65, 0);
-        const tints = [0xa34878, 0xc76f9e, 0xe59bbc, 0xb85c90, 0xd580b0];
-        for (let i = 0; i < 26; i++) {
-          const spread = 0.47 + Math.sqrt((i + 0.5) / 26) * 1.92;
+        const tints = [0xffffff, 0xf7dce9, 0xebbfd6, 0xffedf4];
+        let idx = 0;
+        for (let i = 0; i < umbelCount; i++) {
+          const spread = 0.48 + Math.sqrt((i + 0.5) / umbelCount) * 2.15;
           const angle = i * seed;
-          const x = Math.cos(angle) * spread;
-          const z = Math.sin(angle) * spread * 0.85;
-          const y = 5.35 - spread * 0.43 + Math.sin(i * 3.2) * 0.28;
-          const width = 0.52 + 0.25 * (0.5 + 0.5 * Math.sin(i * 7.3));
-          dummy.position.set(x, y, z);
-          dummy.rotation.set(0.15, angle, 0.13);
-          dummy.scale.set(width * 1.22, width * 0.57, width * 0.94);
-          dummy.updateMatrix();
-          blooms.setMatrixAt(i, dummy.matrix);
-          blooms.setColorAt(i, new THREE.Color(tints[i % tints.length]));
-          if (i % 4 === 1) {
-            const end = new THREE.Vector3(x, y - 0.25, z);
+          const cx = Math.cos(angle) * spread;
+          const cz = Math.sin(angle) * spread * 0.86;
+          const cy = 5.35 - spread * 0.42 + Math.sin(i * 3.2) * 0.28;
+          const width = 0.48 + 0.24 * (0.5 + 0.5 * Math.sin(i * 7.3));
+
+          for (let f = 0; f < cardsPerUmbel; f++) {
+            const fa = (f / cardsPerUmbel) * Math.PI * 2 + rng() * 0.6;
+            const fr = (0.18 + rng() * 0.72) * width;
+            dummy.position.set(
+              cx + Math.cos(fa) * fr,
+              cy + (rng() - 0.5) * width * 0.52,
+              cz + Math.sin(fa) * fr * 0.9
+            );
+            dummy.rotation.set((rng() - 0.5) * 1.4, rng() * Math.PI * 2, (rng() - 0.5) * 1.4);
+            const s = 0.75 + rng() * 0.75;
+            dummy.scale.setScalar(s);
+            dummy.updateMatrix();
+            blooms.setMatrixAt(idx, dummy.matrix);
+            blooms.setColorAt(idx++, new THREE.Color(tints[(i + f) % tints.length]));
+          }
+
+          if (i % 3 === 1) {
+            const end = new THREE.Vector3(cx, cy - 0.25, cz);
             const axis = end.clone().sub(woodStart);
-            const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.105, axis.length(), 5), twigMat);
+            const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.1, axis.length(), 5), barkMat);
             branch.position.copy(woodStart).lerp(end, 0.5);
             branch.quaternion.setFromUnitVectors(up, axis.normalize());
             g.add(branch);
           }
         }
+        blooms.count = idx;
         g.add(trunk, blooms);
         return g;
       },
@@ -167,38 +229,53 @@ export function createAllLODModules(): LODModuleInstance[] {
       buildLowRes: () => {
         const g = new THREE.Group();
         g.position.y = -0.15;
-        const barkMat = lowMat(0x443529);
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.78, 5.2, 8), barkMat);
+        const barkMat = getAgedWoodMaterial(0x524234, 707);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.8, 5.2, 9), barkMat);
         trunk.position.y = 2.6;
         g.add(trunk);
 
-        // Exposed buttress roots & upper limb stubs
-        for (let r = 0; r < 5; r++) {
-          const a = (r / 5) * Math.PI * 2 + 0.3;
-          const root = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, 1.35, 5), barkMat);
-          root.position.set(Math.cos(a) * 0.62, 0.42, Math.sin(a) * 0.62);
-          root.rotation.set(Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75);
+        // Exposed buttress roots & weathered upper snag limbs
+        for (let r = 0; r < 6; r++) {
+          const a = (r / 6) * Math.PI * 2 + 0.25;
+          const root = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.25, 1.45, 6), barkMat);
+          root.position.set(Math.cos(a) * 0.65, 0.44, Math.sin(a) * 0.65);
+          root.rotation.set(Math.sin(a) * 0.78, 0, -Math.cos(a) * 0.78);
           g.add(root);
         }
         for (let b = 0; b < 3; b++) {
           const a = b * 2.1 + 0.5;
-          const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.24, 1.8, 6), barkMat);
+          const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.24, 1.85, 6), barkMat);
           limb.position.set(Math.cos(a) * 0.58, 4.4 + b * 0.22, Math.sin(a) * 0.58);
           limb.rotation.set(Math.sin(a) * 0.68, 0, -Math.cos(a) * 0.68);
           g.add(limb);
         }
 
-        // Irregular moss cushions & bracket fungi
+        // Irregular moss cushions, base ferns & epiphytic orchid accent
         const mossMat = lowMat(0x4b7832);
-        for (let m = 0; m < 6; m++) {
-          const a = (m / 6) * Math.PI * 1.4 - 0.5;
-          const y = 0.7 + m * 0.45;
+        const fernMat = lowMat(0x37662a, true);
+        for (let m = 0; m < 7; m++) {
+          const a = (m / 7) * Math.PI * 1.4 - 0.5;
+          const y = 0.65 + m * 0.44;
           const r = 0.68 - m * 0.05;
-          const cushion = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), mossMat);
+          const cushion = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25, 1), mossMat);
           cushion.scale.set(1.1, 1.8, 0.55);
           cushion.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
           cushion.rotation.y = -a;
           g.add(cushion);
+        }
+        for (let f = 0; f < 6; f++) {
+          const a = (f / 6) * Math.PI * 2;
+          const frond = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.68, 4), fernMat);
+          frond.scale.set(1, 1, 0.2);
+          frond.position.set(Math.cos(a) * 0.75, 0.42, Math.sin(a) * 0.75);
+          frond.rotation.set(Math.sin(a) * 0.6, a, -Math.cos(a) * 0.6);
+          g.add(frond);
+        }
+        const orchidMat = lowMat(0xe592be);
+        for (let o = 0; o < 3; o++) {
+          const fl = new THREE.Mesh(new THREE.IcosahedronGeometry(0.08, 0), orchidMat);
+          fl.position.set(0.54 + o * 0.04, 2.35 + o * 0.1, 0.22 - o * 0.05);
+          g.add(fl);
         }
         return g;
       },
@@ -277,18 +354,21 @@ export function createAllLODModules(): LODModuleInstance[] {
           g.add(post);
         }
         const foliageMat = lowMat(0x3a5a2c);
-        const bractMat = lowMat(0xd91c78);
-        for (let i = 0; i < 10; i++) {
-          const z = -1.6 + i * 0.36;
+        const bractMat = new THREE.MeshLambertMaterial({ map: bougBractTex, alphaTest: 0.35, side: THREE.DoubleSide });
+        for (let i = 0; i < 12; i++) {
+          const z = -1.6 + i * 0.3;
           const y = 2.45 - Math.abs(Math.sin(i * 1.4)) * 0.75;
           const x = -0.15 + Math.sin(i * 2.1) * 0.28;
-          const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), foliageMat);
-          leaf.scale.set(0.9, 0.7, 1.1);
+          const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.36), foliageMat);
           leaf.position.set(x + 0.08, y - 0.1, z);
-          const bract = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), bractMat);
-          bract.scale.set(0.85, 1.1, 0.95);
-          bract.position.set(x, y, z);
-          g.add(leaf, bract);
+          leaf.rotation.set(0.3, i * 0.9, 0.2);
+          for (let k = 0; k < 2; k++) {
+            const bract = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), bractMat);
+            bract.position.set(x + (k - 0.5) * 0.12, y, z);
+            bract.rotation.set(0.4 * k, i * 0.7 + k * 1.2, 0.3);
+            g.add(bract);
+          }
+          g.add(leaf);
         }
         g.add(wall, top);
         return g;
@@ -309,14 +389,22 @@ export function createAllLODModules(): LODModuleInstance[] {
       unloadRadius: 14.0,
       buildLowRes: () => {
         const g = new THREE.Group();
-        const leafMat = lowMat(0x2d6428);
-        for (const [bx, by, bz, r] of [[0, 0.45, 0, 0.42], [-0.22, 0.56, 0.14, 0.28], [0.22, 0.52, -0.1, 0.3]]) {
-          const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafMat);
-          lobe.scale.set(1.1, 0.85, 1.0);
-          lobe.position.set(bx, by, bz);
-          g.add(lobe);
+        const leafMat = lowMat(0x2d6428, true);
+        const stemMat = lowMat(0x3a5a2c);
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          const tier = i % 3;
+          const r = 0.14 + tier * 0.12;
+          const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.34), leafMat);
+          leaf.position.set(Math.cos(a) * r, 0.28 + (2 - tier) * 0.16, Math.sin(a) * r);
+          leaf.rotation.set(0.68, a, 0.15);
+          g.add(leaf);
         }
-        const petalMat = lowMat(0xf2b938);
+        const mainStem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.96, 5), stemMat);
+        mainStem.position.set(0.12, 0.48, 0.06);
+        mainStem.rotation.z = -0.14;
+        g.add(mainStem);
+        const petalMat = lowMat(0xf2b938, true);
         const throatMat = lowMat(0x9e1c2e);
         const fl = new THREE.Group();
         fl.position.set(0.2, 0.98, 0.1);
@@ -360,18 +448,23 @@ export function createAllLODModules(): LODModuleInstance[] {
       unloadRadius: 13.5,
       buildLowRes: () => {
         const g = new THREE.Group();
-        const leafMat = lowMat(0x235224);
-        const bloomMat = lowMat(0xe3242b);
-        for (const [bx, by, bz, r] of [[0, 0.36, 0, 0.36], [-0.2, 0.42, 0.15, 0.25], [0.22, 0.38, -0.14, 0.26]]) {
-          const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafMat);
-          bush.scale.set(1.15, 0.85, 1.05);
-          bush.position.set(bx, by, bz);
-          g.add(bush);
+        const leafMat = lowMat(0x235224, true);
+        const bloomMat = new THREE.MeshLambertMaterial({ map: ixoraBlossomTex, alphaTest: 0.35, side: THREE.DoubleSide });
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2;
+          const r = 0.15 + (i % 3) * 0.12;
+          const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.34), leafMat);
+          leaf.position.set(Math.cos(a) * r, 0.24 + (i % 3) * 0.12, Math.sin(a) * r);
+          leaf.rotation.set(0.75, a, 0.2);
+          g.add(leaf);
         }
-        for (const [fx, fy, fz, fr] of [[0, 0.72, 0, 0.14], [-0.22, 0.62, 0.18, 0.11], [0.21, 0.58, -0.12, 0.11]]) {
-          const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(fr, 1), bloomMat);
-          dome.position.set(fx, fy, fz);
-          g.add(dome);
+        for (const [fx, fy, fz, fr] of [[0, 0.68, 0, 0.32], [-0.22, 0.56, 0.18, 0.26], [0.21, 0.54, -0.12, 0.26]]) {
+          for (let k = 0; k < 2; k++) {
+            const dome = new THREE.Mesh(new THREE.PlaneGeometry(fr, fr), bloomMat);
+            dome.position.set(fx, fy, fz);
+            dome.rotation.set(0.45, k * 1.57, 0);
+            g.add(dome);
+          }
         }
         return g;
       },
@@ -506,15 +599,32 @@ export function createAllLODModules(): LODModuleInstance[] {
       unloadRadius: 13.0,
       buildLowRes: () => {
         const g = new THREE.Group();
-        const flMat = lowMat(0xff6f1c);
-        for (const [ox, oz] of [
-          [0, 0],
-          [-0.22, 0.2],
-          [0.24, -0.15],
+        const flMat = lowMat(0xff6f1c, true);
+        const centerMat = lowMat(0x8a3a08);
+        const stemMat = lowMat(0x3a6429);
+        for (const [ox, oz, hOff] of [
+          [0, 0, 0.62],
+          [-0.22, 0.2, 0.52],
+          [0.24, -0.15, 0.48],
         ]) {
-          const d = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 6), flMat);
-          d.position.set(ox, 0.62, oz);
-          g.add(d);
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, hOff, 5), stemMat);
+          stem.position.set(ox, hOff * 0.5, oz);
+          const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.2), stemMat);
+          leaf.position.set(ox + 0.04, hOff * 0.42, oz);
+          leaf.rotation.set(0.85, ox * 4, 0);
+          const head = new THREE.Group();
+          head.position.set(ox, hOff, oz);
+          head.rotation.set(0.25, ox * 2, oz * 2);
+          const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 7), centerMat);
+          head.add(disc);
+          for (let p = 0; p < 8; p++) {
+            const a = (p / 8) * Math.PI * 2;
+            const petal = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.07), flMat);
+            petal.position.set(Math.cos(a) * 0.055, 0.005, Math.sin(a) * 0.055);
+            petal.rotation.set(-Math.PI / 2 + 0.15, 0, -a);
+            head.add(petal);
+          }
+          g.add(stem, leaf, head);
         }
         return g;
       },

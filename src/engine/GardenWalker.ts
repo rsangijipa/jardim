@@ -189,21 +189,16 @@ export class GardenWalker {
     const side = right - left + this.stick.x;
     const ahead = forward - back - this.stick.y;
     const magnitude = Math.hypot(side, ahead);
-    let targetVx = 0;
-    let targetVz = 0;
-    if (magnitude > 0.035) {
-      const speed = (this.keys.has('ShiftLeft') ? 4.3 : 2.55) / Math.max(1, magnitude);
-      targetVx = (-Math.cos(this.yaw) * side + Math.sin(this.yaw) * ahead) * speed;
-      targetVz = (Math.sin(this.yaw) * side + Math.cos(this.yaw) * ahead) * speed;
-    }
-    const dampRate = magnitude > 0.035 ? 18 : 34;
-    this.velX = THREE.MathUtils.damp(this.velX, targetVx, dampRate, dt);
-    this.velZ = THREE.MathUtils.damp(this.velZ, targetVz, dampRate, dt);
-    if (Math.hypot(this.velX, this.velZ) < 0.005 && magnitude <= 0.035) {
+    if (magnitude <= 0.035) {
       this.velX = 0;
       this.velZ = 0;
       return;
     }
+    const speed = (this.keys.has('ShiftLeft') ? 4.3 : 2.55) / Math.max(1, magnitude);
+    const targetVx = (-Math.cos(this.yaw) * side + Math.sin(this.yaw) * ahead) * speed;
+    const targetVz = (Math.sin(this.yaw) * side + Math.cos(this.yaw) * ahead) * speed;
+    this.velX = THREE.MathUtils.damp(this.velX, targetVx, 18, dt);
+    this.velZ = THREE.MathUtils.damp(this.velZ, targetVz, 18, dt);
     const dx = this.velX * dt;
     const dz = this.velZ * dt;
     const p = this.camera.position;
