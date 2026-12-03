@@ -985,6 +985,45 @@ export class GardenBase {
     dryLeaves.count = count;
     dryLeaves.receiveShadow = true;
     this.group.add(dryLeaves);
+
+    // Instanced tropical understory ferns along path edges, conservatory, and pond bank
+    const fernGeo = new THREE.ConeGeometry(0.18, 0.72, 4);
+    fernGeo.translate(0, 0.36, 0);
+    fernGeo.rotateX(Math.PI * 0.34);
+    const fernMat = getWaxyFoliageMaterial(0xffffff, true);
+    const fernCount = 26 * 7;
+    const ferns = new THREE.InstancedMesh(fernGeo, fernMat, fernCount);
+    let fIdx = 0;
+    const fCol = new THREE.Color();
+    for (let c = 0; c < 26; c++) {
+      let fx = 0, fz = 0;
+      for (let tries = 0; tries < 10; tries++) {
+        const a = rng() * Math.PI * 2;
+        const r = 3.2 + rng() * 11.5;
+        fx = Math.cos(a) * r;
+        fz = Math.sin(a) * r;
+        const pDist = Math.hypot(fx - POND_CENTER_X, fz - POND_CENTER_Z);
+        if (pDist > pondShoreRadius(Math.atan2(fz - POND_CENTER_Z, fx - POND_CENTER_X)) + 0.55 && distanceToPath(fx, fz) > 0.72) {
+          break;
+        }
+      }
+      const fy = getTerrainHeight(fx, fz);
+      const baseScale = 0.65 + rng() * 0.55;
+      for (let frond = 0; frond < 7; frond++) {
+        const ang = (frond / 7) * Math.PI * 2 + rng() * 0.3;
+        dummy.position.set(fx, fy - 0.02, fz);
+        dummy.rotation.set(0.15 + rng() * 0.25, ang, 0);
+        dummy.scale.set(baseScale * 0.9, baseScale, baseScale * 0.24);
+        dummy.updateMatrix();
+        ferns.setMatrixAt(fIdx, dummy.matrix);
+        fCol.setHSL(0.28 + (rng() - 0.5) * 0.04, 0.42 + rng() * 0.16, 0.26 + rng() * 0.1, THREE.SRGBColorSpace);
+        ferns.setColorAt(fIdx++, fCol);
+      }
+    }
+    ferns.count = fIdx;
+    ferns.castShadow = true;
+    ferns.receiveShadow = true;
+    this.group.add(ferns);
   }
 
   public setTimeOfDay(presetKey: TimeOfDay, weather: WeatherState = 'limpo'): void {

@@ -135,34 +135,57 @@ export class GreenhouseZone implements UpdatableComponent {
     ridge.castShadow = true;
     this.group.add(ridge);
 
-    // Roof rafters
-    const rafterLen = Math.hypot(D / 2, ridgeH - wallH);
-    const roofAngle = Math.atan2(ridgeH - wallH, D / 2);
-    const rafterGeo = new THREE.BoxGeometry(0.05, 0.05, rafterLen);
-    for (const x of [-W / 2, -W / 6, W / 6, W / 2]) {
-      for (const s of [-1, 1]) {
-        const raf = new THREE.Mesh(rafterGeo, ironMat);
-        raf.position.set(x, 0.14 + (wallH + ridgeH) / 2, (s * D) / 4);
-        raf.rotation.x = s * roofAngle;
-        this.group.add(raf);
-      }
+    // Stone knee-wall around back and sides
+    const kneeMat = getNaturalStoneMaterial(0x837e73, 603);
+    const backKnee = new THREE.Mesh(new THREE.BoxGeometry(W + 0.08, 0.46, 0.14), kneeMat);
+    backKnee.position.set(0, 0.14 + 0.23, -D / 2);
+    backKnee.castShadow = true;
+    backKnee.receiveShadow = true;
+    this.group.add(backKnee);
+    for (const s of [-1, 1]) {
+      const sideKnee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, D + 0.08), kneeMat);
+      sideKnee.position.set((s * W) / 2, 0.14 + 0.23, 0);
+      sideKnee.castShadow = true;
+      sideKnee.receiveShadow = true;
+      this.group.add(sideKnee);
     }
 
+    // Curved barrel-vault iron ribs & clerestory ridge
+    const archRadius = D / 2;
+    const archGeo = new THREE.TorusGeometry(archRadius, 0.032, 6, 20, Math.PI);
+    archGeo.rotateY(Math.PI / 2);
+    for (const x of [-W / 2, -W / 4, 0, W / 4, W / 2]) {
+      const arch = new THREE.Mesh(archGeo, ironMat);
+      arch.position.set(x, 0.14 + wallH, 0);
+      arch.scale.set(1, 0.65, 1);
+      arch.castShadow = true;
+      this.group.add(arch);
+    }
+
+    // Barrel-vault glass roof + raised clerestory cap
+    const vaultGeo = new THREE.CylinderGeometry(archRadius, archRadius, W, 18, 1, true, -Math.PI / 2, Math.PI);
+    vaultGeo.rotateZ(Math.PI / 2);
+    const vaultGlass = new THREE.Mesh(vaultGeo, glassMat);
+    vaultGlass.position.set(0, 0.14 + wallH, 0);
+    vaultGlass.scale.set(1, 0.65, 1);
+    this.group.add(vaultGlass);
+
+    const clerestory = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.26, 0.68), glassMat);
+    clerestory.position.set(0, 0.14 + wallH + archRadius * 0.65 + 0.12, 0);
+    const clerestoryFrame = new THREE.Mesh(new THREE.BoxGeometry(W * 0.74, 0.05, 0.72), ironMat);
+    clerestoryFrame.position.set(0, 0.14 + wallH + archRadius * 0.65 + 0.26, 0);
+    this.group.add(clerestory, clerestoryFrame);
+
     // Glass walls (back + left + right, front open for welcoming view)
-    const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(W, wallH), glassMat);
-    backGlass.position.set(0, 0.14 + wallH / 2, -D / 2);
+    const backGlass = new THREE.Mesh(new THREE.PlaneGeometry(W, wallH - 0.44), glassMat);
+    backGlass.position.set(0, 0.14 + 0.44 + (wallH - 0.44) / 2, -D / 2);
     this.group.add(backGlass);
 
     for (const s of [-1, 1]) {
-      const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(D, wallH), glassMat);
-      sideGlass.position.set((s * W) / 2, 0.14 + wallH / 2, 0);
+      const sideGlass = new THREE.Mesh(new THREE.PlaneGeometry(D, wallH - 0.44), glassMat);
+      sideGlass.position.set((s * W) / 2, 0.14 + 0.44 + (wallH - 0.44) / 2, 0);
       sideGlass.rotation.y = Math.PI / 2;
       this.group.add(sideGlass);
-
-      const roofGlass = new THREE.Mesh(new THREE.PlaneGeometry(W, rafterLen), glassMat);
-      roofGlass.position.set(0, 0.14 + (wallH + ridgeH) / 2, (s * D) / 4);
-      roofGlass.rotation.x = Math.PI / 2 + s * roofAngle;
-      this.group.add(roofGlass);
     }
   }
 

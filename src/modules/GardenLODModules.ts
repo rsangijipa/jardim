@@ -33,42 +33,69 @@ export function createAllLODModules(): LODModuleInstance[] {
         g.rotation.y = -0.35;
         const base = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 3.8), lowMat(0x878379));
         base.position.y = 0.06;
-        const frameMat = lowMat(0x506350);
-        const trim = (width: number, height: number, depth: number, x: number, y: number, z: number) => {
-          const piece = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), frameMat);
-          piece.position.set(x, y, z);
-          g.add(piece);
-        };
+        const kneeMat = lowMat(0x7c776c);
+        const backKnee = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.45, 0.14), kneeMat);
+        backKnee.position.set(0, 0.36, -1.6);
+        g.add(backKnee);
+
+        const frameMat = lowMat(0x2d3830);
         const glazing = new THREE.MeshPhongMaterial({
-          color: 0xabcac0, specular: 0xadc4b9, shininess: 22,
-          transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide,
+          color: 0xbcd8cf, specular: 0xcbe0d6, shininess: 28,
+          transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide,
         });
-        const shape = new THREE.Shape();
-        shape.moveTo(-2.3, 0.15);
-        shape.lineTo(2.3, 0.15);
-        shape.lineTo(2.3, 2.1);
-        shape.lineTo(0, 2.9);
-        shape.lineTo(-2.3, 2.1);
-        shape.closePath();
-        for (const side of [-1, 1]) {
-          const front = new THREE.Mesh(new THREE.ShapeGeometry(shape), glazing);
-          front.position.z = side * 1.6;
-          const panel = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.95), glazing);
-          panel.rotation.y = Math.PI / 2;
-          panel.position.set(side * 2.3, 1.125, 0);
-          const roof = new THREE.Mesh(new THREE.PlaneGeometry(Math.hypot(2.3, 0.8), 3.2), glazing);
-          roof.rotation.x = -Math.PI / 2;
-          roof.rotation.order = 'ZXY';
-          roof.rotation.z = -side * Math.atan2(0.8, 2.3);
-          roof.position.set(side * 1.15, 2.5, 0);
-          for (const z of [-1.6, 0, 1.6]) trim(0.08, 2, 0.08, side * 2.3, 1.08, z);
-          trim(0.09, 0.08, 3.28, side * 2.3, 2.1, 0);
-          trim(4.65, 0.09, 0.08, 0, 2.1, side * 1.6);
-          g.add(front, panel, roof);
+        const archGeo = new THREE.TorusGeometry(1.6, 0.035, 5, 14, Math.PI);
+        archGeo.rotateY(Math.PI / 2);
+        for (const x of [-2.3, -1.15, 0, 1.15, 2.3]) {
+          const arch = new THREE.Mesh(archGeo, frameMat);
+          arch.position.set(x, 2.35, 0);
+          arch.scale.set(1, 0.65, 1);
+          g.add(arch);
         }
-        trim(0.09, 0.09, 3.28, 0, 2.9, 0);
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.17, 1.05), lowMat(0x6f4d32));
-        bench.position.set(0, 0.86, -0.35);
+        const vaultGeo = new THREE.CylinderGeometry(1.6, 1.6, 4.6, 14, 1, true, -Math.PI / 2, Math.PI);
+        vaultGeo.rotateZ(Math.PI / 2);
+        const vault = new THREE.Mesh(vaultGeo, glazing);
+        vault.position.set(0, 2.35, 0);
+        vault.scale.set(1, 0.65, 1);
+        g.add(vault);
+
+        const clerestory = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.24, 0.68), glazing);
+        clerestory.position.set(0, 3.5, 0);
+        const ridge = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.07, 0.07), frameMat);
+        ridge.position.set(0, 3.63, 0);
+        g.add(clerestory, ridge);
+
+        for (const side of [-1, 1]) {
+          const sideKnee = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.45, 3.28), kneeMat);
+          sideKnee.position.set(side * 2.3, 0.36, 0);
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.75), glazing);
+          panel.rotation.y = Math.PI / 2;
+          panel.position.set(side * 2.3, 1.48, 0);
+          for (const z of [-1.6, 0, 1.6]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.2, 0.07), frameMat);
+            post.position.set(side * 2.3, 1.24, z);
+            g.add(post);
+          }
+          g.add(sideKnee, panel);
+        }
+
+        // Grounded cultivation bench with legs & terracotta pots
+        const woodMat = lowMat(0x6f4d32);
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 1.05), woodMat);
+        bench.position.set(0, 0.96, -0.35);
+        for (const lx of [-1.18, 1.18]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.9), woodMat);
+          leg.position.set(lx, 0.54, -0.35);
+          g.add(leg);
+        }
+        const potMat = lowMat(0xb55a36);
+        const plantMat = lowMat(0x3a6e32);
+        for (const px of [-0.65, 0, 0.65]) {
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.11, 0.24, 8), potMat);
+          pot.position.set(px, 1.12, -0.35);
+          const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), plantMat);
+          foliage.position.set(px, 1.32, -0.35);
+          g.add(pot, foliage);
+        }
         g.add(base, bench);
         return g;
       },
@@ -140,11 +167,39 @@ export function createAllLODModules(): LODModuleInstance[] {
       buildLowRes: () => {
         const g = new THREE.Group();
         g.position.y = -0.15;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.85, 5.2, 7), lowMat(0x443529));
+        const barkMat = lowMat(0x443529);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.78, 5.2, 8), barkMat);
         trunk.position.y = 2.6;
-        const mossPatch = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.78, 3.2, 6, 1, false, 0, Math.PI), lowMat(0x4b7832));
-        mossPatch.position.y = 1.7;
-        g.add(trunk, mossPatch);
+        g.add(trunk);
+
+        // Exposed buttress roots & upper limb stubs
+        for (let r = 0; r < 5; r++) {
+          const a = (r / 5) * Math.PI * 2 + 0.3;
+          const root = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.24, 1.35, 5), barkMat);
+          root.position.set(Math.cos(a) * 0.62, 0.42, Math.sin(a) * 0.62);
+          root.rotation.set(Math.sin(a) * 0.75, 0, -Math.cos(a) * 0.75);
+          g.add(root);
+        }
+        for (let b = 0; b < 3; b++) {
+          const a = b * 2.1 + 0.5;
+          const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.24, 1.8, 6), barkMat);
+          limb.position.set(Math.cos(a) * 0.58, 4.4 + b * 0.22, Math.sin(a) * 0.58);
+          limb.rotation.set(Math.sin(a) * 0.68, 0, -Math.cos(a) * 0.68);
+          g.add(limb);
+        }
+
+        // Irregular moss cushions & bracket fungi
+        const mossMat = lowMat(0x4b7832);
+        for (let m = 0; m < 6; m++) {
+          const a = (m / 6) * Math.PI * 1.4 - 0.5;
+          const y = 0.7 + m * 0.45;
+          const r = 0.68 - m * 0.05;
+          const cushion = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), mossMat);
+          cushion.scale.set(1.1, 1.8, 0.55);
+          cushion.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+          cushion.rotation.y = -a;
+          g.add(cushion);
+        }
         return g;
       },
       loadHighRes: () => import('../components/TreesAndBark').then(({ MossyTrunk }) => () => {
@@ -213,12 +268,29 @@ export function createAllLODModules(): LODModuleInstance[] {
         g.rotation.y = -0.45;
         const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.35, 3.8), lowMat(0xe8dfd1));
         wall.position.set(0.45, 0.67, 0);
-        const top = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.15, 3.9), lowMat(0x5f422b));
+        const woodMat = lowMat(0x5f422b);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 3.9), woodMat);
         top.position.set(0.0, 2.8, 0);
-        const mass = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 0), lowMat(0xd91c78));
-        mass.scale.set(0.8, 1.2, 2.2);
-        mass.position.set(0, 2.1, 0);
-        g.add(wall, top, mass);
+        for (const z of [-1.75, 0, 1.75]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.8, 0.11), woodMat);
+          post.position.set(-0.42, 1.4, z);
+          g.add(post);
+        }
+        const foliageMat = lowMat(0x3a5a2c);
+        const bractMat = lowMat(0xd91c78);
+        for (let i = 0; i < 10; i++) {
+          const z = -1.6 + i * 0.36;
+          const y = 2.45 - Math.abs(Math.sin(i * 1.4)) * 0.75;
+          const x = -0.15 + Math.sin(i * 2.1) * 0.28;
+          const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 1), foliageMat);
+          leaf.scale.set(0.9, 0.7, 1.1);
+          leaf.position.set(x + 0.08, y - 0.1, z);
+          const bract = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), bractMat);
+          bract.scale.set(0.85, 1.1, 0.95);
+          bract.position.set(x, y, z);
+          g.add(leaf, bract);
+        }
+        g.add(wall, top);
         return g;
       },
       loadHighRes: () => import('../components/ShrubsAndRockery').then(({ BougainvilleaPergola }) => () => {
@@ -237,11 +309,29 @@ export function createAllLODModules(): LODModuleInstance[] {
       unloadRadius: 14.0,
       buildLowRes: () => {
         const g = new THREE.Group();
-        const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48, 1), lowMat(0x2d6428));
-        bush.position.y = 0.55;
-        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.14, 5), lowMat(0xf2b938));
-        fl.position.set(0.2, 1.05, 0.1);
-        g.add(bush, fl);
+        const leafMat = lowMat(0x2d6428);
+        for (const [bx, by, bz, r] of [[0, 0.45, 0, 0.42], [-0.22, 0.56, 0.14, 0.28], [0.22, 0.52, -0.1, 0.3]]) {
+          const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafMat);
+          lobe.scale.set(1.1, 0.85, 1.0);
+          lobe.position.set(bx, by, bz);
+          g.add(lobe);
+        }
+        const petalMat = lowMat(0xf2b938);
+        const throatMat = lowMat(0x9e1c2e);
+        const fl = new THREE.Group();
+        fl.position.set(0.2, 0.98, 0.1);
+        fl.rotation.set(0.35, 0.2, -0.2);
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2;
+          const petal = new THREE.Mesh(new THREE.CircleGeometry(0.11, 6), petalMat);
+          petal.position.set(Math.cos(a) * 0.08, 0.02, Math.sin(a) * 0.08);
+          petal.rotation.set(-Math.PI / 2 + 0.35, 0, -a);
+          fl.add(petal);
+        }
+        const stamen = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.16, 5), throatMat);
+        stamen.position.y = 0.08;
+        fl.add(stamen);
+        g.add(fl);
         return g;
       },
       loadHighRes: () => Promise.all([
@@ -270,11 +360,19 @@ export function createAllLODModules(): LODModuleInstance[] {
       unloadRadius: 13.5,
       buildLowRes: () => {
         const g = new THREE.Group();
-        const base = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), lowMat(0x235224));
-        base.position.y = 0.42;
-        const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 1), lowMat(0xe3242b));
-        dome.position.set(0, 0.78, 0);
-        g.add(base, dome);
+        const leafMat = lowMat(0x235224);
+        const bloomMat = lowMat(0xe3242b);
+        for (const [bx, by, bz, r] of [[0, 0.36, 0, 0.36], [-0.2, 0.42, 0.15, 0.25], [0.22, 0.38, -0.14, 0.26]]) {
+          const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafMat);
+          bush.scale.set(1.15, 0.85, 1.05);
+          bush.position.set(bx, by, bz);
+          g.add(bush);
+        }
+        for (const [fx, fy, fz, fr] of [[0, 0.72, 0, 0.14], [-0.22, 0.62, 0.18, 0.11], [0.21, 0.58, -0.12, 0.11]]) {
+          const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(fr, 1), bloomMat);
+          dome.position.set(fx, fy, fz);
+          g.add(dome);
+        }
         return g;
       },
       loadHighRes: () => import('../components/ShrubsAndRockery').then(({ IxoraShrub }) => () => {
@@ -315,9 +413,17 @@ export function createAllLODModules(): LODModuleInstance[] {
       unloadRadius: 12.5,
       buildLowRes: () => {
         const g = new THREE.Group();
-        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), lowMat(0x9a204d));
-        m.position.y = 0.28;
-        g.add(m);
+        const centerMat = lowMat(0x9a204d, true);
+        const edgeMat = lowMat(0x4a6b30, true);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const tier = i % 2;
+          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.28, 4), i % 3 === 0 ? edgeMat : centerMat);
+          leaf.scale.set(1.1, 1.0, 0.15);
+          leaf.position.set(Math.cos(a) * (0.14 + tier * 0.08), 0.16 + (1 - tier) * 0.12, Math.sin(a) * (0.14 + tier * 0.08));
+          leaf.rotation.set(Math.sin(a) * 0.75, a, -Math.cos(a) * 0.75);
+          g.add(leaf);
+        }
         return g;
       },
       loadHighRes: () => import('../components/ShrubsAndRockery').then(({ ColeusCluster }) => () => {
