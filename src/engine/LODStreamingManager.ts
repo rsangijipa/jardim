@@ -12,6 +12,7 @@ interface ManagedEntry {
   buildDetail?: BuildGardenDetail;
   detailUnavailable?: boolean;
   loadingDetail?: boolean;
+  compilingDetail?: boolean;
 }
 
 export function disposeObject3D(root: THREE.Object3D): void {
@@ -130,7 +131,7 @@ export class LODStreamingManager {
       }
       if (entry.state === 'high') {
         entry.highUpdate?.(dt, elapsed, windStrength);
-      } else if (!entry.detailUnavailable && distance <= entry.spec.loadRadius) {
+      } else if (!entry.detailUnavailable && !entry.compilingDetail && distance <= entry.spec.loadRadius) {
         if (entry === this.prioritized && entry.buildDetail) preferred = entry;
         if (distance < nearestDistance) {
           nearest = entry;
@@ -151,12 +152,12 @@ export class LODStreamingManager {
 
     // Build only while the camera is still nearby, with time between heavy upgrades.
     this.nextUpgrade = elapsed + 0.2;
-    target.loadingDetail = true;
+    target.compilingDetail = true;
     try {
       const built = target.buildDetail();
       this.onAttach?.(built.object);
       const attachNow = () => {
-        target.loadingDetail = false;
+        target.compilingDetail = false;
         target.highObj = built.object;
         target.highUpdate = built.update;
         target.anchor.add(built.object);
@@ -171,7 +172,7 @@ export class LODStreamingManager {
         attachNow();
       }
     } catch (error) {
-      target.loadingDetail = false;
+      target.compilingDetail = false;
       target.detailUnavailable = true;
       console.warn('Falha ao montar detalhe:', target.spec.id, error);
     }
